@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prueba Mi Juego</title>
+<style>
+body{margin:0;font:16px system-ui,sans-serif;background:#12081a;color:#f4eaff;padding:14px}
+h1{font-size:20px;margin:0 0 8px}video{width:100%;border-radius:10px;background:#000;margin:6px 0}
+button{font-size:16px;padding:12px 14px;margin:4px 4px 4px 0;border:0;border-radius:10px;background:#ff3fb4;color:#fff}
+pre{background:#000;color:#9f9;padding:10px;border-radius:8px;white-space:pre-wrap;font-size:12.5px;max-height:34vh;overflow:auto}
+</style></head><body>
+<h1>Prueba de Capacitor</h1>
+<p>Dos clips sueltos (carpeta <code>clips/</code>) y el navegador filtrado nativo.</p>
+<video id="v1" src="clips/prueba1.mp4" controls loop muted playsinline preload="auto"></video>
+<video id="v2" src="clips/prueba2.mp4" controls loop muted playsinline preload="auto"></video>
+<div>
+  <button id="b1">Abrir Wikipedia (filtrado)</button>
+  <button id="b2">Probar sitio bloqueado</button>
+  <button id="b3">Probar sitio no permitido</button>
+</div>
+<pre id="log"></pre>
+<script>
+(() => {
+  const log = (m) => { const l = document.getElementById("log"); l.textContent += m + "\n"; l.scrollTop = l.scrollHeight; };
+  log("Capacitor presente: " + !!window.Capacitor + (window.Capacitor?.getPlatform ? " | plataforma: " + window.Capacitor.getPlatform() : ""));
+  for (const id of ["v1", "v2"]) {
+    const v = document.getElementById(id);
+    for (const ev of ["loadedmetadata", "loadeddata", "canplay", "playing", "stalled", "error"])
+      v.addEventListener(ev, () => log(id + ": " + ev + (ev === "error" && v.error ? " codigo " + v.error.code : "") + " (readyState " + v.readyState + ")"));
+    v.play().catch((e) => log(id + ": play() rechazado: " + e.name));
+  }
+  let SB = null;
+  try { SB = window.Capacitor?.registerPlugin ? window.Capacitor.registerPlugin("SafeBrowser") : null; } catch (e) { log("registerPlugin fallo: " + e.message); }
+  const open = (url) => {
+    if (!SB) { log("SafeBrowser no disponible (no es la app Android)"); return; }
+    SB.open({ url }).then(() => log("SafeBrowser.open OK: " + url)).catch((e) => log("SafeBrowser.open ERROR: " + (e.message || e)));
+  };
+  document.getElementById("b1").onclick = () => open("https://es.wikipedia.org/");
+  document.getElementById("b2").onclick = () => open("https://youjizz.com/");
+  document.getElementById("b3").onclick = () => open("https://ejemplo-raro.net/");
+})();
+</script></body></html>
