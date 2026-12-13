@@ -29,13 +29,14 @@ jobs:
         with:
           name: MiJuego-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
-      - name: Publicar APK en la rama apk
+      - name: Publicar APK en la rama apk (partes de 90 MB)
         run: |
           mkdir out
-          cp android/app/build/outputs/apk/debug/app-debug.apk out/MiJuego-prueba.apk
+          split -b 90000000 -d -a 3 --numeric-suffixes=1 android/app/build/outputs/apk/debug/app-debug.apk out/MiJuego.apk.
+          ls -l out
           cd out
           git init -q
           git checkout -q -b apk
-          git add MiJuego-prueba.apk
-          git -c user.name=ci -c user.email=ci@example.com commit -q -m "APK de prueba"
+          git add .
+          git -c user.name=ci -c user.email=ci@example.com commit -q -m "APK por partes"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" apk
