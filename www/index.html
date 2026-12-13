@@ -5047,11 +5047,12 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
   const ROOMS = [["La barra", "Cócteles, charlas y la mejor vista del local."], ["El escenario", "Focos, música y mucho ensayo."], ["Los camerinos", "Espejos, brillo y secretos."], ["El despacho", "Cuentas, papeles y una silla muy seria."], ["La terraza", "Aire fresco y estrellas."]];
 
   // Lista cerrada: solo estos enlaces existen en el navegador. No hay barra para direcciones externas.
-  const ALLOWED = [["Wikipedia (español)", "https://es.wikipedia.org/", "Enciclopedia libre"], ["Wikcionario", "https://es.wiktionary.org/", "Diccionario libre"], ["OpenStreetMap", "https://www.openstreetmap.org/", "Mapa del mundo"], ["NASA", "https://www.nasa.gov/", "Espacio y ciencia"], ["Proyecto Gutenberg", "https://www.gutenberg.org/", "Libros de dominio público"], ["Biblioteca Digital Mundial", "https://www.loc.gov/collections/world-digital-library/", "Archivo cultural"]];
+  const ALLOWED = [["Wikipedia (español)", "https://es.wikipedia.org/", "Enciclopedia libre"], ["Wikcionario", "https://es.wiktionary.org/", "Diccionario libre"], ["OpenStreetMap", "https://www.openstreetmap.org/", "Mapa del mundo"], ["NASA", "https://www.nasa.gov/", "Espacio y ciencia"], ["Proyecto Gutenberg", "https://www.gutenberg.org/", "Libros de dominio público"], ["YouTube", "https://www.youtube.com/", "Videos"], ["Claude", "https://claude.ai/", "Asistente de IA"], ["Biblioteca Digital Mundial", "https://www.loc.gov/collections/world-digital-library/", "Archivo cultural"]];
   // Control parental fijo: dominios bloqueados y cualquier dirección externa que no esté en ALLOWED. Sin opción para desactivarlo.
   const BLOCKED = ["scrollx.com", "scrollx.org", "youjizz.com", "rule34.xxx", "gelbooru.com", "safebooru.org"];
   const UKEY = "vnclub:blocked";
   const userBlocked = () => { try { const a = JSON.parse(localStorage.getItem(UKEY) || "[]"); return Array.isArray(a) ? a.filter((x) => typeof x === "string").slice(0, 300) : []; } catch { return []; } };
+  const removeBlocked = (d) => { const l = userBlocked().filter((x) => x !== d); try { localStorage.setItem(UKEY, JSON.stringify(l)); } catch { /* sin almacenamiento */ } };
   const addBlocked = (d) => { const l = userBlocked(); if (!l.includes(d) && !BLOCKED.includes(d)) { l.push(d); try { localStorage.setItem(UKEY, JSON.stringify(l)); } catch { /* sin almacenamiento */ } } };
   const allBlocked = () => [...BLOCKED, ...userBlocked()];
   const hostOf = (t) => { const m = t.trim().toLowerCase().match(/^(?:https?:\/\/)?(?:www\.)?([^\s\/:?#]+\.[a-z]{2,})(?:[\/:?#]\S*)?$/); return m ? m[1] : null; };
@@ -5126,9 +5127,9 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
       } else if (url === "club://bloqueos") {
         const inp = $("input", { type: "text", placeholder: "dominio, por ejemplo ejemplo.com", style: "width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #bbb;font-size:16px" });
         const msg = $("small", { textContent: "" });
-        v.push($("h2", { textContent: "🚫 Bloqueos" }), $("p", { textContent: "Añade dominios para bloquearlos aquí y en el navegador de la app. Los bloqueos no se pueden quitar desde el juego." }), inp,
+        v.push($("h2", { textContent: "🚫 Bloqueos" }), $("p", { textContent: "Añade dominios para bloquearlos aquí y en el navegador de la app. Los bloqueos fijos del club no se pueden quitar; los que añadas tú sí." }), inp,
           $("p", {}, [$("button", { textContent: "Bloquear", onclick: () => { const h = hostOf(inp.value); if (!h) { msg.textContent = "Escribe un dominio válido."; return; } addBlocked(h); paint(); } }), " ", msg]));
-        allBlocked().forEach((d) => v.push($("div", { className: "wb-card" }, [$("h3", { textContent: d }), $("small", { textContent: BLOCKED.includes(d) ? "bloqueo fijo del club" : "añadido por ti" })])));
+        allBlocked().forEach((d) => v.push($("div", { className: "wb-card" }, [$("h3", { textContent: d }), $("small", { textContent: BLOCKED.includes(d) ? "bloqueo fijo del club" : "añadido por ti " }), ...(BLOCKED.includes(d) ? [] : [$("small", { className: "wb-link", textContent: "quitar", onclick: () => { removeBlocked(d); paint(); } })])])));
       } else if (url.startsWith("club://bloqueado")) {
         const [h, flag] = url.split("?")[1].split("&"); const host = decodeURIComponent(h);
         v.push($("h2", { textContent: "🔒 Sitio bloqueado" }), $("div", { className: "wb-card" }, [$("h3", { textContent: host }), $("p", { textContent: flag ? "Esta dirección no está en la lista de sitios permitidos del club." : "Este sitio está bloqueado por el control parental del club." })]), $("p", {}, [$("span", { className: "wb-link", textContent: "Ver sitios permitidos", onclick: () => load("club://web") })]));

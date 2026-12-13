@@ -27,7 +27,7 @@ public class SafeBrowserActivity extends Activity {
     // Dominios permitidos (incluye subdominios).
     static final String[] ALLOWED = {
         "wikipedia.org", "wikimedia.org", "wiktionary.org", "openstreetmap.org",
-        "nasa.gov", "gutenberg.org", "loc.gov"
+        "nasa.gov", "gutenberg.org", "loc.gov", "youtube.com", "youtu.be", "claude.ai"
     };
     // Dominios bloqueados siempre, aunque coincidieran con la lista anterior.
     static final String[] BLOCKED = {
