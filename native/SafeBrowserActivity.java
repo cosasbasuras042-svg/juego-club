@@ -26,12 +26,12 @@ import java.util.Locale;
 public class SafeBrowserActivity extends Activity {
     // Dominios permitidos (incluye subdominios).
     static final String[] ALLOWED = {
-        "wikipedia.org", "wikimedia.org", "wiktionary.org", "openstreetmap.org",
-        "nasa.gov", "gutenberg.org", "loc.gov", "youtube.com", "youtu.be", "claude.ai"
+        "wikipedia.org", "wikimedia.org", "wiktionary.org", "erome.com",
+        "scrollx.org", "rule34.xxx", "xnxx.es", "youtube.com", "youtu.be", "claude.ai"
     };
     // Dominios bloqueados siempre, aunque coincidieran con la lista anterior.
     static final String[] BLOCKED = {
-        "scrollx.com", "scrollx.org", "youjizz.com", "rule34.xxx", "gelbooru.com", "safebooru.org"
+        "scrollx.com", "scrollx.net", "youjizz.net", "rule34.com", "gelbooru.org", "safebooru.org"
     };
 
     private WebView web;
