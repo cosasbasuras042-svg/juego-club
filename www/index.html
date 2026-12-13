@@ -27,11 +27,20 @@ pre{background:#000;color:#9f9;padding:10px;border-radius:8px;white-space:pre-wr
       v.addEventListener(ev, () => log(id + ": " + ev + (ev === "error" && v.error ? " codigo " + v.error.code : "") + " (readyState " + v.readyState + ")"));
     v.play().catch((e) => log(id + ": play() rechazado: " + e.name));
   }
-  let SB = null;
-  try { SB = window.Capacitor?.registerPlugin ? window.Capacitor.registerPlugin("SafeBrowser") : null; } catch (e) { log("registerPlugin fallo: " + e.message); }
+  const C = window.Capacitor;
+  log("Capacitor: " + typeof C + " | registerPlugin: " + typeof C?.registerPlugin + " | Plugins: " + typeof C?.Plugins + " | nativePromise: " + typeof C?.nativePromise + " | isNativePlatform: " + (typeof C?.isNativePlatform === "function" ? C.isNativePlatform() : "n/a"));
+  let how = "ninguna";
+  const call = (url) => {
+    if (C?.Plugins?.SafeBrowser?.open) { how = "Plugins.SafeBrowser"; return C.Plugins.SafeBrowser.open({ url }); }
+    if (typeof C?.registerPlugin === "function") { how = "registerPlugin"; return C.registerPlugin("SafeBrowser").open({ url }); }
+    if (typeof C?.nativePromise === "function") { how = "nativePromise"; return C.nativePromise("SafeBrowser", "open", { url }); }
+    return null;
+  };
   const open = (url) => {
-    if (!SB) { log("SafeBrowser no disponible (no es la app Android)"); return; }
-    SB.open({ url }).then(() => log("SafeBrowser.open OK: " + url)).catch((e) => log("SafeBrowser.open ERROR: " + (e.message || e)));
+    let r = null;
+    try { r = call(url); } catch (e) { log("Excepcion (" + how + "): " + (e.message || e)); return; }
+    if (!r) { log("No hay forma de llamar al plugin nativo"); return; }
+    r.then(() => log("SafeBrowser.open OK via " + how + ": " + url)).catch((e) => log("SafeBrowser.open ERROR via " + how + ": " + (e.message || e)));
   };
   document.getElementById("b1").onclick = () => open("https://es.wikipedia.org/");
   document.getElementById("b2").onclick = () => open("https://youjizz.com/");
