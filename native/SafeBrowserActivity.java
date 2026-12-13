@@ -46,12 +46,14 @@ public class SafeBrowserActivity extends Activity {
         return false;
     }
 
-    static boolean isAllowedUrl(Uri uri) {
+    private String[] userBlocked = new String[0];
+
+    boolean isAllowedUrl(Uri uri) {
         if (uri == null) return false;
         String scheme = uri.getScheme();
         if (scheme == null || !(scheme.equals("https") || scheme.equals("http"))) return false;
         String host = uri.getHost();
-        return matches(host, ALLOWED) && !matches(host, BLOCKED);
+        return matches(host, ALLOWED) && !matches(host, BLOCKED) && !matches(host, userBlocked);
     }
 
     private static String blockedHtml(String what) {
@@ -82,6 +84,8 @@ public class SafeBrowserActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        java.util.ArrayList<String> extra = getIntent().getStringArrayListExtra("blocked");
+        if (extra != null) userBlocked = extra.toArray(new String[0]);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);

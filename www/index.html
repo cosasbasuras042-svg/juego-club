@@ -5039,7 +5039,7 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
   const KEY = "vnclub:web";
   const load0 = () => { try { const d = JSON.parse(localStorage.getItem(KEY) || "{}"); return { tabs: Array.isArray(d.tabs) ? d.tabs : [], cur: d.cur | 0, favs: Array.isArray(d.favs) ? d.favs : [], hist: Array.isArray(d.hist) ? d.hist : [] }; } catch { return { tabs: [], cur: 0, favs: [], hist: [] }; } };
   const save0 = (S) => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* sin almacenamiento */ } };
-  const PAGES = { "club://inicio": "Inicio", "club://noticias": "Noticias", "club://clima": "Clima", "club://recetas": "Recetas", "club://tienda": "Tienda", "club://musica": "Música", "club://redes": "Redes del club", "club://mapa": "Mapa del club", "club://horoscopo": "Horóscopo", "club://chistes": "Chistes", "club://favoritos": "Favoritos", "club://historial": "Historial", "club://web": "Sitios permitidos" };
+  const PAGES = { "club://inicio": "Inicio", "club://noticias": "Noticias", "club://clima": "Clima", "club://recetas": "Recetas", "club://tienda": "Tienda", "club://musica": "Música", "club://redes": "Redes del club", "club://mapa": "Mapa del club", "club://horoscopo": "Horóscopo", "club://chistes": "Chistes", "club://favoritos": "Favoritos", "club://historial": "Historial", "club://web": "Sitios permitidos", "club://bloqueos": "Bloqueos" };
   const KEYWORDS = { "club://noticias": "noticias club diario titulares", "club://clima": "clima tiempo lluvia sol temperatura", "club://recetas": "recetas cocina coctel cóctel comida chocolate", "club://tienda": "tienda comprar luces zapatos perfume regalo", "club://musica": "música musica canciones lista dj", "club://redes": "redes social posts fotos amigos clubgram", "club://mapa": "mapa salas barra escenario camerinos despacho terraza", "club://horoscopo": "horóscopo horoscopo signo suerte amor", "club://chistes": "chistes humor risa gracioso", "club://web": "web internet sitios enlaces wikipedia mapa nasa libros diccionario" };
   const POSTS = [["Canela", "Ensayo hasta que me duelan los pies 💃 #escenario"], ["Miel", "Nuevo cóctel en la barra, vengan a probarlo 🍯"], ["Violeta", "Camerino 3: alguien se llevó mi brillo labial. Lo sé todo 👀"], ["Fresa", "Hoy me salió el giro a la primera. Fresa 1, gravedad 0 🍓"], ["Canela", "Terraza al atardecer: 10/10 recomendada 🌇"], ["Miel", "Propina de la noche: un paraguas rosa. Gracias, supongo ☂️"], ["Violeta", "Quien deje los zapatos en medio del pasillo paga una ronda"], ["Fresa", "Música nueva en el club, ya tengo coreografía mental 🎶"], ["Canela", "Café, calentamiento y a brillar ☕✨"], ["Miel", "Cerramos tarde hoy. Aguanten, valientes 🌙"]];
   const SIGNS = [["Aries", "Hoy alguien te sorprenderá con un cumplido. Acéptalo sin discutir."], ["Tauro", "Buen día para la barra: la suerte llega con hielo."], ["Géminis", "Dos opciones, una sola noche. Elige con el corazón."], ["Cáncer", "Una charla tranquila vale más que mil luces."], ["Leo", "Brillas, y lo saben. Hoy, además, lo notarán."], ["Virgo", "Ordena el camerino y aparecerá lo que perdiste."], ["Libra", "Equilibrio: un baile, un descanso, una risa."], ["Escorpio", "Alguien guarda un secreto bonito para ti."], ["Sagitario", "La terraza trae noticias frescas."], ["Capricornio", "El trabajo duro tiene propina esta noche."], ["Acuario", "Una idea loca resulta ser buena."], ["Piscis", "Sueña un poco, pero llega a tiempo al turno."]];
@@ -5050,15 +5050,19 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
   const ALLOWED = [["Wikipedia (español)", "https://es.wikipedia.org/", "Enciclopedia libre"], ["Wikcionario", "https://es.wiktionary.org/", "Diccionario libre"], ["OpenStreetMap", "https://www.openstreetmap.org/", "Mapa del mundo"], ["NASA", "https://www.nasa.gov/", "Espacio y ciencia"], ["Proyecto Gutenberg", "https://www.gutenberg.org/", "Libros de dominio público"], ["Biblioteca Digital Mundial", "https://www.loc.gov/collections/world-digital-library/", "Archivo cultural"]];
   // Control parental fijo: dominios bloqueados y cualquier dirección externa que no esté en ALLOWED. Sin opción para desactivarlo.
   const BLOCKED = ["scrollx.com", "scrollx.org", "youjizz.com", "rule34.xxx", "gelbooru.com", "safebooru.org"];
+  const UKEY = "vnclub:blocked";
+  const userBlocked = () => { try { const a = JSON.parse(localStorage.getItem(UKEY) || "[]"); return Array.isArray(a) ? a.filter((x) => typeof x === "string").slice(0, 300) : []; } catch { return []; } };
+  const addBlocked = (d) => { const l = userBlocked(); if (!l.includes(d) && !BLOCKED.includes(d)) { l.push(d); try { localStorage.setItem(UKEY, JSON.stringify(l)); } catch { /* sin almacenamiento */ } } };
+  const allBlocked = () => [...BLOCKED, ...userBlocked()];
   const hostOf = (t) => { const m = t.trim().toLowerCase().match(/^(?:https?:\/\/)?(?:www\.)?([^\s\/:?#]+\.[a-z]{2,})(?:[\/:?#]\S*)?$/); return m ? m[1] : null; };
   const inList = (h, list) => list.some((d) => h === d || h.endsWith("." + d));
   // Dentro de la app Android (Capacitor) abre el navegador nativo con lista cerrada. Fuera de la app devuelve false.
   const nativeOpen = (url) => {
     const C = window.Capacitor;
     try {
-      if (C?.Plugins?.SafeBrowser?.open) { C.Plugins.SafeBrowser.open({ url }); return true; }
-      if (typeof C?.registerPlugin === "function") { C.registerPlugin("SafeBrowser").open({ url }); return true; }
-      if (typeof C?.nativePromise === "function") { C.nativePromise("SafeBrowser", "open", { url }); return true; }
+      if (C?.Plugins?.SafeBrowser?.open) { C.Plugins.SafeBrowser.open({ url, blocked: userBlocked() }); return true; }
+      if (typeof C?.registerPlugin === "function") { C.registerPlugin("SafeBrowser").open({ url, blocked: userBlocked() }); return true; }
+      if (typeof C?.nativePromise === "function") { C.nativePromise("SafeBrowser", "open", { url, blocked: userBlocked() }); return true; }
     } catch { /* sin plugin nativo */ }
     return false;
   };
@@ -5082,7 +5086,7 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
       if (SECRET.has(n)) { addr.value = ""; window.GAL?.open(); return; }
       const host = hostOf(t);
       if (host && !n.startsWith("club://")) {
-        if (inList(host, BLOCKED)) return load("club://bloqueado?" + encodeURIComponent(host));
+        if (inList(host, allBlocked())) return load("club://bloqueado?" + encodeURIComponent(host));
         if (inList(host, ALLOWED.map(([, u]) => new URL(u).hostname.replace(/^www\./, "")))) { if (nativeOpen(/^https?:\/\//i.test(t) ? t : "https://" + t)) return; return load("club://web"); }
         return load("club://bloqueado?" + encodeURIComponent(host) + "&n=1");
       }
@@ -5096,7 +5100,7 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
         let n = 0, T = 0;
         const logo = $("div", { className: "wb-logo", textContent: "Búho", onclick: () => { const now = Date.now(); n = now - T < 700 ? n + 1 : 1; T = now; if (n >= 5) { n = 0; window.GAL?.open(); } } });
         const q = $("input", { placeholder: "Buscar en la red del club…" });
-        v.push(logo, $("div", { className: "wb-q" }, [q, $("button", { textContent: "Ir", onclick: () => go(q.value) })]), $("div", { className: "wb-tiles" }, [tile("📰", "Noticias", "club://noticias"), tile("⛅", "Clima", "club://clima"), tile("🍹", "Recetas", "club://recetas"), tile("🛍", "Tienda", "club://tienda"), tile("🎵", "Música", "club://musica"), tile("📸", "Redes", "club://redes"), tile("🗺", "Mapa", "club://mapa"), tile("🔮", "Horóscopo", "club://horoscopo"), tile("😂", "Chistes", "club://chistes"), tile("🌐", "Web", "club://web"), tile("⭐", "Favoritos", "club://favoritos")]));
+        v.push(logo, $("div", { className: "wb-q" }, [q, $("button", { textContent: "Ir", onclick: () => go(q.value) })]), $("div", { className: "wb-tiles" }, [tile("📰", "Noticias", "club://noticias"), tile("⛅", "Clima", "club://clima"), tile("🍹", "Recetas", "club://recetas"), tile("🛍", "Tienda", "club://tienda"), tile("🎵", "Música", "club://musica"), tile("📸", "Redes", "club://redes"), tile("🗺", "Mapa", "club://mapa"), tile("🔮", "Horóscopo", "club://horoscopo"), tile("😂", "Chistes", "club://chistes"), tile("🌐", "Web", "club://web"), tile("🚫", "Bloqueos", "club://bloqueos"), tile("⭐", "Favoritos", "club://favoritos")]));
         q.addEventListener("keydown", (e) => { if (e.key === "Enter") go(q.value); });
       } else if (url === "club://noticias") {
         v.push($("h2", { textContent: "Noticias del club" }), ...shuffle(NEWS).slice(0, 6).map((h) => $("div", { className: "wb-card" }, [$("h3", { textContent: h }), $("small", { textContent: `hace ${1 + Math.floor(Math.random() * 20)} h · Diario del Club` })])));
@@ -5119,6 +5123,12 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
         v.push($("h2", { textContent: "Chistes" }), ...shuffle(JOKES).slice(0, 4).map((j) => $("div", { className: "wb-card" }, [$("p", { textContent: j })])));
       } else if (url === "club://web") {
         v.push($("h2", { textContent: "Sitios permitidos" }), $("p", { textContent: "Lista cerrada de sitios seguros. No se pueden añadir otros desde el juego." }), ...ALLOWED.map(([a, u, d]) => $("div", { className: "wb-card" }, [$("h3", {}, [$("span", { className: "wb-link", textContent: a, onclick: () => { nativeOpen(u) || load("club://ver?" + encodeURIComponent(u)); } })]), $("small", { textContent: u + " · " + d + " · " }), $("a", { className: "wb-link", href: u, target: "_blank", rel: "noopener noreferrer", textContent: "abrir fuera" })])));
+      } else if (url === "club://bloqueos") {
+        const inp = $("input", { type: "text", placeholder: "dominio, por ejemplo ejemplo.com", style: "width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #bbb;font-size:16px" });
+        const msg = $("small", { textContent: "" });
+        v.push($("h2", { textContent: "🚫 Bloqueos" }), $("p", { textContent: "Añade dominios para bloquearlos aquí y en el navegador de la app. Los bloqueos no se pueden quitar desde el juego." }), inp,
+          $("p", {}, [$("button", { textContent: "Bloquear", onclick: () => { const h = hostOf(inp.value); if (!h) { msg.textContent = "Escribe un dominio válido."; return; } addBlocked(h); paint(); } }), " ", msg]));
+        allBlocked().forEach((d) => v.push($("div", { className: "wb-card" }, [$("h3", { textContent: d }), $("small", { textContent: BLOCKED.includes(d) ? "bloqueo fijo del club" : "añadido por ti" })])));
       } else if (url.startsWith("club://bloqueado")) {
         const [h, flag] = url.split("?")[1].split("&"); const host = decodeURIComponent(h);
         v.push($("h2", { textContent: "🔒 Sitio bloqueado" }), $("div", { className: "wb-card" }, [$("h3", { textContent: host }), $("p", { textContent: flag ? "Esta dirección no está en la lista de sitios permitidos del club." : "Este sitio está bloqueado por el control parental del club." })]), $("p", {}, [$("span", { className: "wb-link", textContent: "Ver sitios permitidos", onclick: () => load("club://web") })]));
