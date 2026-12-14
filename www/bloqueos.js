@@ -2,15 +2,15 @@
 // Este archivo manda tanto en el Navegador del juego como en el navegador nativo de la app.
 window.VN_BLOCKED_FIXED = [
   "scrollx.com",
-  "scrollx.org",
+  "scrollx.co",
   "scrollx.net",
   "youjizz.com",
   "youjizz.net",
-  "rule34.xxx",
+  "rule34.net",
   "rule34.com",
   "gelbooru.com",
-  "gelbooru.org",
+  "gelbooru.net",
   "safebooru.org",
-  "erome.com",
-  "xnxx.es",
+  "erome.net",
+  "xnxx.org",
 ];
