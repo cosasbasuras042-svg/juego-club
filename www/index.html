@@ -2259,6 +2259,14 @@ if (typeof module !== "undefined") {
 @media (orientation:portrait){.room-mode .vn-char{max-width:31%}.room-mode .vn-chars{top:18%;bottom:23%}}
 @media (orientation:portrait){.room-mode .vn-chars{top:26%;bottom:23%;padding:0 2%;justify-content:center;left:0;right:0}.room-mode .vn-char{flex:0 0 32%;max-width:32%}}
 @media (orientation:portrait){.room-mode .vn-char{flex:0 0 42%;max-width:42%;margin:0 -6%}.room-mode .vn-chars{top:14%}}
+.bk-ic.nocard{display:flex;align-items:center;justify-content:center;text-align:center;font:700 clamp(10px,2.4vmin,15px) sans-serif;color:#ffd6f0;background:linear-gradient(160deg,#4a1f6b,#1d1029);padding:4px;overflow:hidden}.bk-ic.av.nocard{font-size:10px}
+
+/* Sala v2: cuerpo completo, de pie, perspectiva */
+.room-mode .vn-chars{inset:0;top:0;bottom:0;padding:0;display:block;pointer-events:none}
+.room-mode .vn-char{position:absolute!important;width:auto;max-width:none!important;max-height:none;flex:none!important;margin:0!important;transform:translateX(-50%)!important;align-self:auto;pointer-events:auto;cursor:pointer}
+.room-mode .vn-char.seat::after{bottom:-4px}
+.vn-counter{display:none}
+@media (orientation:portrait){.room-mode .vn-chars{inset:0!important;top:0!important;bottom:0!important;padding:0!important}.room-mode .vn-char{flex:none!important;max-width:none!important;margin:0!important}}
 
 </style>
 <script>
@@ -4668,8 +4676,15 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
     root.classList.toggle("room-mode", !!e.room);
     if (e.room) {
       choicesEl.classList.add("rm");
-      counter = $("div", { className: "vn-counter" }, [$("span", { textContent: "🍸  🥂  🍷" })]); root.append(counter);
-      [...chars.children].forEach((n, i) => { n.classList.add("seat"); n.dataset.name = e.options[i]?.t ?? ""; n.onclick = () => { clearChoice(); pending?.resolve(i); }; });
+      // De pie con perspectiva: filas alternas (fondo/frente); el fondo es más chico y se acerca al punto de fuga (centro).
+      const kids = [...chars.children], N = kids.length, portrait = matchMedia("(orientation:portrait)").matches;
+      kids.forEach((n, i) => {
+        const d = N === 1 ? 1 : i % 2, slot = (i + 0.5) / N, x = 50 + (slot * 100 - 50) * (d ? 1 : 0.72);
+        const h = portrait ? (d ? 34 : 27) : (d ? 66 : 52), bottom = portrait ? (d ? 20 : 30) : (d ? 4 : 17);
+        n.classList.add("seat"); n.dataset.name = e.options[i]?.t ?? "";
+        n.style.cssText += `;left:${x}%;bottom:${bottom}%;height:${h}%;z-index:${2 + d};filter:${d ? "none" : "brightness(.88)"}`;
+        n.onclick = () => { clearChoice(); pending?.resolve(i); };
+      });
     }
     root.classList.toggle("scene-mode", !!e.scene);
     choicesEl.classList.toggle("sc", !!e.scene);
@@ -4804,7 +4819,7 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
     const title = $("span"), main = $("div", { className: "bk-main" });
     left.append($("div", { className: "bk-top" }, [title, $("button", { className: "bk-x", textContent: "✕", onclick: () => p.remove() })]), main);
     p.append(left, right); root.append(p);
-    const icon = (id, big) => { const src = iconSrc(id); const d = $("div", { className: "bk-ic" + (big ? " av" : "") }); if (src) d.style.backgroundImage = `url(${src})`; return d; };
+    const icon = (id, big) => { const src = iconSrc(id); const d = $("div", { className: "bk-ic" + (big ? " av" : "") }); if (src) d.style.backgroundImage = `url(${src})`; else { d.classList.add("nocard"); d.textContent = (known.find((k) => k.id === id)?.name ?? "?").replace(/\s*\(.*$/, ""); } return d; };
     function guideLines(c) {
       const L = [], nx = g.events.find((e) => !e.done);
       L.push(c.present ? `📍 Ahora está en ${roomName(c.where)}.` : "📍 Ahora no está en el club.");
