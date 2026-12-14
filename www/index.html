@@ -2239,6 +2239,27 @@ if (typeof module !== "undefined") {
 .scene-mode .vn-chars{top:11%;bottom:13%}
 @media (orientation:portrait){.scene-mode .vn-chars{top:12%;bottom:44%}.vn-choices.sc{bottom:14%}}
 
+/* Sala: varias chicas sentadas en la barra; tocar una para elegirla */
+.room-mode .vn-box{visibility:hidden}
+.room-mode .vn-chars{top:14%;bottom:24%;gap:1%;pointer-events:auto;align-items:flex-end}
+.room-mode .vn-char{max-width:19%;cursor:pointer;pointer-events:auto}
+.room-mode .vn-char.solo{max-width:30%}
+.room-mode .vn-char.dim{filter:none;transform:none}
+.vn-counter{position:absolute;left:0;right:0;bottom:0;height:30%;z-index:3;pointer-events:none;background:linear-gradient(180deg,#5a2f1d 0,#3a1b10 12%,#241008 100%);border-top:4px solid #c98a4a;box-shadow:0 -6px 18px rgba(0,0,0,.5);display:flex;justify-content:space-around;align-items:flex-start;font-size:clamp(20px,5vmin,34px);padding-top:6px}
+.vn-choices.rm{top:auto;bottom:2%;left:auto;right:3%;width:auto;z-index:6;justify-content:flex-end}
+.vn-choices.rm>*{margin:0!important}.vn-choices.rm .vn-prompt{position:absolute;left:-9999px;top:0}
+.vn-choices.rm button{padding:8px 14px!important;font-size:clamp(12px,2.2vmin,16px)!important}
+.vn-choices.rm button:not(:last-child){display:none}
+.room-mode .vn-char{position:relative;z-index:2}
+.room-mode .vn-char.seat::after{content:attr(data-name);position:absolute;left:50%;bottom:-2px;transform:translateX(-50%);background:rgba(10,2,14,.85);color:#fff;font:600 clamp(11px,2.2vmin,15px) sans-serif;padding:2px 8px;border-radius:10px;white-space:nowrap;z-index:5}
+
+.room-mode .vn-char{flex:1 1 0;height:auto;max-height:100%;max-width:24%;min-width:0;align-self:flex-end}
+.room-mode .vn-char.solo{max-width:34%}
+.room-mode .vn-char.seat::after{bottom:9%}
+@media (orientation:portrait){.room-mode .vn-char{max-width:31%}.room-mode .vn-chars{top:18%;bottom:23%}}
+@media (orientation:portrait){.room-mode .vn-chars{top:26%;bottom:23%;padding:0 2%;justify-content:center;left:0;right:0}.room-mode .vn-char{flex:0 0 32%;max-width:32%}}
+@media (orientation:portrait){.room-mode .vn-char{flex:0 0 42%;max-width:42%;margin:0 -6%}.room-mode .vn-chars{top:14%}}
+
 </style>
 <script>
 window.CLUB_BUILD="560";
@@ -2832,7 +2853,7 @@ const VN = (() => {
     }
     for (;;) {
       if (!here.length) { yield { type: "say", who: null, name: "", text: `${room.d} No hay nadie ahora.`, view: { bg: room.bg, show: [] } }; return 0; }
-      const idx = yield { type: "choice", prompt: `${room.icon} ${room.name}: ${room.d}`, options: [...here.map((id) => ({ t: api.displayName(id), sub: `confianza ${api.trust(id)} · lujuria ${api.lust(id)}` })), { t: "← Volver al mapa" }], view: { bg: room.bg, show: here.slice(0, 3) } };
+      const idx = yield { type: "choice", prompt: `${room.icon} ${room.name}: ${room.d}`, options: [...here.map((id) => ({ t: api.displayName(id), sub: `confianza ${api.trust(id)} · lujuria ${api.lust(id)}` })), { t: "← Volver al mapa" }], room: true, view: { bg: room.bg, show: here.slice(0, 6) } };
       if (idx >= here.length) return 0;
       ctx.lastWho = here[idx];
       const jl = yield* jealousy(room, ctx, here, here[idx]);
@@ -4642,6 +4663,14 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
     setView(e.view); showChars(e.view.show); updateHud(st);
     const wait = waitFor("choice");
     choicesEl.classList.toggle("long", e.options.length > 4);
+    const clearChoice = () => { choicesEl.replaceChildren(); choicesEl.classList.remove("long", "sc", "rm"); root.classList.remove("scene-mode", "room-mode"); exitZone?.remove(); counter?.remove(); chars.querySelectorAll(".vn-char").forEach((n) => { n.onclick = null; }); };
+    let counter = null;
+    root.classList.toggle("room-mode", !!e.room);
+    if (e.room) {
+      choicesEl.classList.add("rm");
+      counter = $("div", { className: "vn-counter" }, [$("span", { textContent: "🍸  🥂  🍷" })]); root.append(counter);
+      [...chars.children].forEach((n, i) => { n.classList.add("seat"); n.dataset.name = e.options[i]?.t ?? ""; n.onclick = () => { clearChoice(); pending?.resolve(i); }; });
+    }
     root.classList.toggle("scene-mode", !!e.scene);
     choicesEl.classList.toggle("sc", !!e.scene);
     let exitZone = null;
@@ -4649,14 +4678,14 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
       // Salir: tocar la franja inferior o deslizar hacia abajo
       let y0 = null;
       exitZone = $("div", { className: "vn-exit", textContent: "⌄ Salir" });
-      exitZone.onclick = () => pending?.resolve(e.options.length - 1);
+      exitZone.onclick = () => { clearChoice(); pending?.resolve(e.options.length - 1); };
       exitZone.ontouchstart = (ev) => { y0 = ev.touches[0].clientY; };
-      exitZone.ontouchend = (ev) => { if (y0 !== null && ev.changedTouches[0].clientY - y0 > 20) pending?.resolve(e.options.length - 1); y0 = null; };
+      exitZone.ontouchend = (ev) => { if (y0 !== null && ev.changedTouches[0].clientY - y0 > 20) { clearChoice(); pending?.resolve(e.options.length - 1); } y0 = null; };
       root.append(exitZone);
     }
     choicesEl.replaceChildren(...(e.prompt ? [$("div", { className: "vn-prompt", textContent: e.prompt })] : []),
-      ...e.options.map((o, i) => $("button", { textContent: e.scene ? o.t : `${i + 1}. ${o.t}`, onclick: () => pending?.resolve(i) })));
-    const r = await wait; choicesEl.replaceChildren(); choicesEl.classList.remove("long", "sc"); root.classList.remove("scene-mode"); exitZone?.remove();
+      ...e.options.map((o, i) => $("button", { textContent: (e.scene || e.room) ? o.t : `${i + 1}. ${o.t}`, onclick: () => { clearChoice(); pending?.resolve(i); } })));
+    const r = await wait; clearChoice();
     if (r !== CANCEL) backlog.push({ name: "», elegiste", text: e.options[r].t });
     return r;
   }
