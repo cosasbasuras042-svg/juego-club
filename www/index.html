@@ -2220,6 +2220,25 @@ if (typeof module !== "undefined") {
  .bk-tab{min-height:64px;font-size:30px}
 }
 
+/* Escena de encuentro estilo novela visual: chica parada + menú compacto */
+.scene-mode .vn-chars{bottom:14%;top:6%;justify-content:flex-start;padding-left:6%;right:42%}
+.scene-mode .vn-char.cut.solo,.scene-mode .vn-char.solo{max-width:100%}
+.scene-mode .vn-char{max-width:100%}
+.vn-choices.sc{left:auto;right:3%;top:8%;bottom:16%;width:36%;justify-content:center;gap:8px}
+.vn-choices.sc .vn-prompt{font-size:clamp(13px,2.2vmin,18px)}
+.vn-choices.sc button{padding:9px 12px!important;font-size:clamp(13px,2.4vmin,17px)!important;text-align:left;background:rgba(20,6,28,.78)}
+.vn-exit{position:absolute;left:0;right:0;bottom:0;height:12%;min-height:40px;z-index:6;display:flex;align-items:center;justify-content:center;color:#ffd6f0;font-weight:700;background:linear-gradient(0deg,rgba(255,63,180,.35),transparent);padding-bottom:env(safe-area-inset-bottom)}
+@media (orientation:portrait){
+ .scene-mode .vn-chars{right:0;left:0;padding-left:0;justify-content:center;top:4%;bottom:46%}
+ .vn-choices.sc{left:4%;right:4%;width:auto;top:auto;bottom:13%;height:auto;max-height:36%;display:grid;grid-template-columns:1fr 1fr;align-content:end;overflow-y:auto}
+ .vn-choices.sc .vn-prompt{grid-column:1/-1;margin:0}
+ .vn-choices.sc>:first-child,.vn-choices.sc>:last-child{margin:0}
+}
+
+.scene-mode .vn-box{visibility:hidden}
+.scene-mode .vn-chars{top:11%;bottom:13%}
+@media (orientation:portrait){.scene-mode .vn-chars{top:12%;bottom:44%}.vn-choices.sc{bottom:14%}}
+
 </style>
 <script>
 window.CLUB_BUILD="560";
@@ -2728,7 +2747,7 @@ const VN = (() => {
       if (chapter) opts.push({ k: "chapter", t: `⭐ ${chapter.label}` });
       if (st.slot === NIGHT && gate.unlocked) opts.push({ k: "night", t: "🌙 Pasar la noche" });
       opts.push({ k: "back", t: "← Volver" });
-      const idx = yield { type: "choice", prompt: `${api.displayName(g)} · confianza ${api.trust(g)} / lujuria ${api.lust(g)}`, options: opts.map((o) => ({ t: o.t })), view: { bg: ctx.bg, show: [g] } };
+      const idx = yield { type: "choice", prompt: `${api.displayName(g)} · confianza ${api.trust(g)} / lujuria ${api.lust(g)}`, options: opts.map((o) => ({ t: o.t })), scene: g, view: { bg: ctx.bg, show: [g] } };
       const k = opts[Math.max(0, Math.min(opts.length - 1, Number(idx) || 0))].k;
       if (k === "back") return 0;
       if (k === "talk") { if (yield* talkTo(g, ctx)) return 1; }
@@ -2753,7 +2772,7 @@ const VN = (() => {
       if (chapter) opts.push({ k: "chapter", t: `⭐ ${chapter.label}` });
       if (st.slot === NIGHT && gate.unlocked) opts.push({ k: "night", t: "🌙 Pasar la noche" });
       opts.push({ k: "back", t: "← Volver" });
-      const idx = yield { type: "choice", prompt: `${api.displayName(id)} · confianza ${api.trust(id)} / lujuria ${api.lust(id)}`, options: opts.map((o) => ({ t: o.t })), view: { bg: ctx.bg, show: [id] } };
+      const idx = yield { type: "choice", prompt: `${api.displayName(id)} · confianza ${api.trust(id)} / lujuria ${api.lust(id)}`, options: opts.map((o) => ({ t: o.t })), scene: id, view: { bg: ctx.bg, show: [id] } };
       const k = opts[Math.max(0, Math.min(opts.length - 1, Number(idx) || 0))].k;
       if (k === "back") return 0;
       if (k === "talk") { if (yield* talkTo(id, ctx)) return 1; }
@@ -4623,9 +4642,21 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
     setView(e.view); showChars(e.view.show); updateHud(st);
     const wait = waitFor("choice");
     choicesEl.classList.toggle("long", e.options.length > 4);
+    root.classList.toggle("scene-mode", !!e.scene);
+    choicesEl.classList.toggle("sc", !!e.scene);
+    let exitZone = null;
+    if (e.scene) {
+      // Salir: tocar la franja inferior o deslizar hacia abajo
+      let y0 = null;
+      exitZone = $("div", { className: "vn-exit", textContent: "⌄ Salir" });
+      exitZone.onclick = () => pending?.resolve(e.options.length - 1);
+      exitZone.ontouchstart = (ev) => { y0 = ev.touches[0].clientY; };
+      exitZone.ontouchend = (ev) => { if (y0 !== null && ev.changedTouches[0].clientY - y0 > 20) pending?.resolve(e.options.length - 1); y0 = null; };
+      root.append(exitZone);
+    }
     choicesEl.replaceChildren(...(e.prompt ? [$("div", { className: "vn-prompt", textContent: e.prompt })] : []),
-      ...e.options.map((o, i) => $("button", { textContent: `${i + 1}. ${o.t}`, onclick: () => pending?.resolve(i) })));
-    const r = await wait; choicesEl.replaceChildren(); choicesEl.classList.remove("long");
+      ...e.options.map((o, i) => $("button", { textContent: e.scene ? o.t : `${i + 1}. ${o.t}`, onclick: () => pending?.resolve(i) })));
+    const r = await wait; choicesEl.replaceChildren(); choicesEl.classList.remove("long", "sc"); root.classList.remove("scene-mode"); exitZone?.remove();
     if (r !== CANCEL) backlog.push({ name: "», elegiste", text: e.options[r].t });
     return r;
   }
