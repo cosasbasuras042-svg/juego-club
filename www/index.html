@@ -1,7 +1,6 @@
 <!doctype html>
 <html lang="es">
-<head>
-<script src="bloqueos.js"></script>
+<head><script src="bloqueos.js"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Noche en el Club</title>
@@ -2185,6 +2184,42 @@ if (typeof module !== "undefined") {
 .vn-bg.img{background-size:cover!important;background-position:center!important;background-repeat:no-repeat!important}
 .vn-bg.img::before,.vn-bg.img::after{display:none!important}
 
+/* Libro nuevo y botones de esquina */
+.vn-corner{position:absolute;left:8px;top:34px;display:flex;flex-direction:column;gap:8px;z-index:7}
+.vn-cbtn{width:44px;height:44px;border-radius:50%;font-size:22px;padding:0!important;background:rgba(15,3,16,.72);border:2px solid #ff3fb4;color:#fff}
+.vn-book2{position:absolute;inset:0;z-index:10;display:flex;background:linear-gradient(160deg,#1a0b26,#0d0614);color:#f4eaff;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.bk-left{flex:3;min-width:0;min-height:0;padding:10px 12px;display:flex;flex-direction:column}
+.bk-right{flex:1;min-width:0;border-left:2px solid #5b2b78;background:#1d1029;padding:10px;display:flex;flex-direction:column;gap:6px;overflow:hidden}
+.bk-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-weight:700;font-size:clamp(14px,2.6vmin,20px)}
+.bk-x{background:#ffffff14;color:#fff;border:0;border-radius:8px;padding:4px 12px;font-size:16px}
+.bk-main{flex:1;min-height:0;overflow-y:auto}
+.bk-main.grid{display:grid;grid-template-columns:repeat(5,1fr);grid-auto-rows:min-content;gap:10px;align-content:start}.bk-main.grid .bk-ic{width:100%;min-height:0}
+.bk-main.txt{font-size:clamp(13px,2.5vmin,18px);line-height:1.5}.bk-main.txt p{margin:0 0 12px}
+.bk-main.clips{display:grid;gap:10px}
+.bk-ic{aspect-ratio:1;border-radius:14px;background:#2a1640 center/cover no-repeat;border:2px solid #4a2a63;position:relative}
+.bk-ic.sel{border-color:#ff3fb4;box-shadow:0 0 12px #ff3fb488}
+.bk-ic.lock{background:#000;border-color:#1a1a1a;color:#555;display:flex;align-items:center;justify-content:center;font-size:clamp(20px,4.5vmin,32px);font-weight:700}
+.bk-clip{position:relative;border-radius:14px;overflow:hidden;border:2px solid #5b2b78;background:#000;min-height:0}
+.bk-clip video{width:100%;height:100%;object-fit:cover;display:block}
+.bk-clip small{position:absolute;left:8px;bottom:6px;background:#000a;padding:2px 8px;border-radius:8px;font-size:clamp(11px,2vmin,14px)}
+.bk-clip.lk{background:#000;border-color:#1a1a1a;color:#555;display:flex;align-items:center;justify-content:center;font-size:clamp(28px,7vmin,52px);font-weight:700}
+.bk-hd{display:flex;flex-direction:column;align-items:center;gap:4px;padding-bottom:6px;border-bottom:1px solid #4a2a63}
+.bk-ic.av{width:clamp(48px,15vmin,86px);aspect-ratio:1;border-radius:50%;border:3px solid #ff3fb4;box-shadow:0 0 12px #ff3fb488}
+.bk-nm{font-size:clamp(14px,3vmin,22px);font-weight:700;text-align:center;width:100%}
+.bk-mid{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:clamp(8px,2.2vmin,16px)}
+.bk-tab{width:100%;min-height:clamp(54px,16vmin,96px);border-radius:12px;background:#2a1640;border:2px solid #4a2a63;color:#fff;font-size:clamp(26px,6vmin,44px);padding:0}
+.bk-tab.on{border-color:#ff3fb4;background:#3b1a57}
+.bk-heart{background:#2a1640;border:2px solid #4a2a63;border-radius:12px;padding:8px;display:flex;gap:8px;align-items:center;font-size:clamp(12px,2.6vmin,18px)}
+.bk-heart .h{font-size:clamp(24px,5vmin,38px)}.bk-heart .st{flex:1;min-width:0}.bk-heart b{color:#fff}
+.bk-bar{height:clamp(8px,1.8vmin,12px);border-radius:6px;background:#3a2150;margin:2px 0 6px;overflow:hidden}.bk-bar i{display:block;height:100%}
+@media (orientation:portrait){
+ .bk-main.grid{grid-template-columns:repeat(3,1fr)}
+ .bk-right{padding:8px 6px}
+ .bk-ic.av{width:min(100%,64px)}.bk-nm{font-size:13px}
+ .bk-heart{flex-direction:column;text-align:center;gap:2px;padding:8px 6px;font-size:11px}.bk-heart .h{font-size:26px}.bk-heart .st{width:100%}
+ .bk-tab{min-height:64px;font-size:30px}
+}
+
 </style>
 <script>
 window.CLUB_BUILD="560";
@@ -3015,6 +3050,7 @@ const VN = (() => {
       const choice = yield {
         type: "hub", header: dayHeader(st), day: st.day, slot: st.slot, slotName: SLOT_NAMES[st.slot], ap: st.ap, apMax: AP,
         money: st.money, chapters: chapters.map((c) => ({ id: c.id, label: c.label, who: c.who })),
+        expedicion: (() => { const x = (story.expedicion ?? []).find((c) => !st.done[c.id]); return x && st.day >= x.day ? { id: x.id, label: x.label } : null; })(),
         night: st.slot === NIGHT ? [...present.core, ...present.guests].filter((id) => api.nightUnlocked(id)) : [],
         nextArc: (5 - (st.day % 5)) % 5,
         wanting: [...present.core, ...present.guests].filter((id) => nextWant(ctx, id) >= 0),
@@ -3052,6 +3088,10 @@ const VN = (() => {
         const who = yield* pickPerson("¿Con quién quieres estar a solas?", present.core, ctx);
         if (who) used = (yield* intimate(who, ctx)) ? 1 : 0;
       } else if (act === "practice") { yield* practice(ctx); used = 1; }
+      else if (act === "expedicion") {
+        const x = (story.expedicion ?? []).find((c) => !st.done[c.id]);
+        if (x && st.day >= x.day) { st.done[x.id] = true; ctx.w = null; yield* playScene(x.scene, ctx); used = 2; }
+      }
       else if (act === "work") { yield* work(ctx); used = 1; }
       else if (act === "shop") { yield* shop(ctx); }
       else if (act === "rest") { yield { type: "say", who: null, name: "", text: pickFresh(st, story.rest), view: { bg: "club", show: [] } }; used = st.ap; }
@@ -4383,6 +4423,87 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
   };
 })();
 
+// Modo "Expedición": historia por capítulos con decisiones. Tono sugerente; lo explícito no se escribe.
+// Las invitadas del juego irán apareciendo en capítulos posteriores a medida que la historia las descubra.
+(() => {
+  const ST = (typeof VN_STORY !== "undefined" ? VN_STORY : window.VN_STORY);
+  if (!ST) return;
+  const S = (who, t) => ({ say: who, t });
+  const N = (t) => ({ say: null, t });
+  const you = (t) => ({ say: "you", t });
+  const T = (id, dT, dL = 0, quiet = false) => ({ trust: [id, dT, dL], quiet });
+
+  ST.scenes = ST.scenes || {};
+  ST.expedicion = [
+    { id: "exp_1", label: "La primera salida", day: 2, scene: "exp_1" },
+  ];
+
+  ST.scenes.exp_1 = [
+    { bg: "club", show: [] },
+    N("Esa noche, el club se queda sin luz a mitad de un show. La música muere de golpe. En el silencio, desde el sótano, sube un golpe seco. Después otro."),
+    { show: ["canela", "miel", "violeta", "fresa"] },
+    S("violeta", "No es el generador. Lo sé porque el generador no hace ese ruido. Hace años que nadie baja ahí."),
+    S("miel", "Y yo con una barra llena de hielo derritiéndose. Perfecto."),
+    S("canela", "Si hay algo abajo, alguien tiene que ir. Y alguien tiene que quedarse arriba."),
+    S("fresa", "¡Yo voy! Tengo linterna. Bueno, mi teléfono tiene linterna."),
+    { choice: [
+      { t: "Bajar con Canela y Fresa", do: [{ set: { exp1_cf: true } }, T("canela", 3, 1, true), T("fresa", 3, 1, true), S("canela", "Yo marco el paso. Ustedes me siguen."), S("fresa", "¡Equipo! Cuenta tres y bajamos.")] },
+      { t: "Bajar con Miel y Violeta", do: [{ set: { exp1_mv: true } }, T("miel", 3, 1, true), T("violeta", 3, 1, true), S("miel", "Si hay algo malo, que me pille con una botella en la mano."), S("violeta", "Yo guío. Conozco los planos mejor que nadie.")] },
+      { t: "Bajar solo y que ellas esperen", do: [{ set: { exp1_solo: true } }, T("canela", -2, 0, true), T("miel", 1, 0, true), N("Todas protestan a la vez. Ninguna logra impedírtelo.")] },
+    ] },
+    { bg: "street", show: [] },
+    N("La escalera del sótano huele a humedad y a metal viejo. Cada peldaño cruje como si avisara a alguien de que bajas."),
+    { if: (a) => !a.flag("exp1_solo"), then: [
+      { if: (a) => a.flag("exp1_cf"), then: [
+        { show: ["canela", "fresa"] },
+        S("fresa", "Esto parece una película. De las que acaban mal para el que dice «yo me quedo atrás»."),
+        S("canela", "Fresa. Calla y mira dónde pisas."),
+      ], else: [
+        { show: ["miel", "violeta"] },
+        S("miel", "Si salimos de esta, invito la primera ronda. Y la segunda también, para olvidar la primera."),
+        S("violeta", "Aquí abajo hay una puerta que no está en los planos. Y yo me sé todos los planos."),
+      ] },
+    ], else: [
+      N("Bajas con el pulso en las sienes y un encendedor como única luz. Arriba, alguien repite tu nombre. Aquí abajo, no te contesta nadie."),
+    ] },
+    N("Al fondo de un pasillo hay una puerta metálica sin cartel. Por debajo se cuela una línea de luz tenue, rojiza, como de brasa."),
+    { choice: [
+      { t: "Forzar la puerta con una palanca", do: [{ set: { exp1_forzar: true } }, N("Metes la palanca y empujas con todo el peso. La cerradura cede con un chasquido que retumba por todo el sótano."), N("Algo, al otro lado, se mueve. Lo oyes arrastrarse y detenerse, como si escuchara.")] },
+      { t: "Buscar la llave en el cuarto de herramientas", do: [{ set: { exp1_llave: true } }, N("Registras cajones y estantes. Entre tornillos oxidados, una llave colgada de una cinta descolorida. En la cinta, escrito con rotulador: «Sala 7»."), N("La puerta se abre sin ruido. Quien la engrasó lo hizo hace poco.")] },
+    ] },
+    { bg: "office", show: [] },
+    N("Dentro hay una sala pequeña: una mesa, una lámpara de queroseno encendida y un grabador viejo. Sobre la mesa, un plano del club con una zona rodeada en rojo. Debajo de los camerinos."),
+    { if: (a) => a.flag("exp1_forzar"), then: [
+      N("En la pared, un arañazo reciente. Alguien salió de aquí por la fuerza. Hace menos de un día."),
+    ], else: [
+      N("Todo está ordenado, demasiado. Quien usó esta sala quería volver, y no quería que nadie lo notara."),
+    ] },
+    { choice: [
+      { t: "Pulsar el grabador", do: [{ set: { exp1_grabador: true } }, N("Un chasquido, una respiración, una voz cansada de mujer:"), S(null, "«Si alguien oye esto, el club tiene más pisos de los que enseña. No confíes en quien te diga que no hay nada abajo. Lleva a alguien que sepa callar…»"), N("La cinta se corta ahí. Sobre la mesa queda la llave de un armario sin etiquetar.")] },
+      { t: "Llevarte el plano sin tocar nada más", do: [{ set: { exp1_plano: true } }, N("Doblas el plano con cuidado y lo escondes bajo la ropa. Si alguien vuelve, no quieres que note la diferencia.")] },
+    ] },
+    { bg: "club", show: ["canela", "miel", "violeta", "fresa"] },
+    N("Subes. La luz vuelve de golpe, y con ella la música, a medio volumen, como si nada hubiera pasado. Ellas te esperan junto a la barra, cada una con su manera de esconder los nervios."),
+    { if: (a) => a.flag("exp1_grabador"), then: [
+      S("violeta", "Una voz de mujer, dices. Entonces no estamos solos aquí. Y alguien más lleva tiempo esperando que lo descubran."),
+      T("violeta", 4, 2, true),
+    ], else: [
+      S("violeta", "Ese plano tiene anotaciones a mano. Déjamelo un rato. Si hay un patrón, lo encuentro."),
+      T("violeta", 2, 1, true),
+    ] },
+    S("canela", "Mañana ensayo temprano. Pero esta noche no creo que duerma."),
+    S("miel", "Pues yo tengo la barra abierta y una botella que no compartí con nadie. Pasa cuando quieras, a la hora que quieras."),
+    S("fresa", "¡Y yo no pienso dormir hasta saber qué hay detrás de esa puerta de verdad!"),
+    { choice: [
+      { t: "Quedarte con ellas hasta que cierre el club", do: [T("canela", 2, 2, true), T("miel", 2, 3, true), T("fresa", 2, 2, true), N("Nadie dice nada importante esa noche, y justo por eso se queda grabada. Una copa, risas contenidas, una mano que roza otra a propósito.")] },
+      { t: "Irte a revisar el plano a solas", do: [T("violeta", 2, 1, true), N("Estudias las líneas rojas hasta que las letras se mueven solas. Hay un patrón. Y todas las pistas llevan a un mismo sitio: debajo de los camerinos.")] },
+    ] },
+    { set: { exp_1_done: true } },
+    { mem: { id: "exp1", who: "violeta", title: "Expedición · La primera salida", text: "La noche del apagón bajaron al sótano y encontraron la Sala 7. Alguien dejó un plano con una zona marcada bajo los camerinos." } },
+    N("Capítulo 1 completado. La historia continúa en el próximo capítulo de la Expedición."),
+  ];
+})();
+
 // Interfaz del Modo Historia (DOM). La lógica vive en engine.js / story.js.
 (() => {
   "use strict";
@@ -4426,7 +4547,11 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
     mk("Saltar", (b) => { skip = !skip; b.classList.toggle("on", skip); if (skip && pending?.say) pending.resolve(); }, "vnSkip");
     mk("Guardar", () => savePanel("save")); mk("Cargar", () => savePanel("load")); mk("Recuerdos", memoriesPanel);
     mk("Ajustes", settingsPanel); mk("Salir", exitVN);
-    root.append(bg, chars, hud, choicesEl, box, menu);
+    const corner = $("div", { className: "vn-corner" }, [
+      $("button", { className: "vn-cbtn", textContent: "📖", title: "Libro", onclick: (e) => { e.stopPropagation(); openBook(); } }),
+      $("button", { className: "vn-cbtn", textContent: "📱", title: "Teléfono", onclick: (e) => { e.stopPropagation(); if (atHub && pending) pending.resolve("phone"); else note("El teléfono se abre desde el menú principal."); } }),
+    ]);
+    root.append(bg, chars, hud, choicesEl, box, menu, corner);
     document.body.append(root);
     box.addEventListener("click", () => pending?.say && pending.resolve());
     document.addEventListener("keydown", (e) => {
@@ -4510,6 +4635,7 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
   async function onVideo(e) {
     if (/^(dance|night|special|extra):/.test(e.key)) { const gal = lsGet("vnclub:gallery") ?? {}; gal[e.key] = true; lsSet("vnclub:gallery", gal); }
     const src = e.key.startsWith("extra:") ? (CLIPS[e.key.slice(6)] ?? [])[Math.floor(Math.random() * (CLIPS[e.key.slice(6)]?.length || 1))] ?? null : API.videoFor(e.key);
+    if (src) noteClip(e.key, src);
     if (!src) { note("Esta escena aún no tiene video: súbelo en «Personajes y videos»"); return; }
     const v = $("video", { src, autoplay: true, playsInline: true, volume: settings.vol });
     const wait = waitFor("video");
@@ -4551,6 +4677,7 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
       A(`📚 Ensayar (habilidad ${e.skill})`, "practice"), A("🧹 Trabajar (+dinero)", "work"), A("🛍 Tienda", "shop"), A("😴 Descansar", "rest"), A("🎮 Salón de juegos", "arcade", "gold"), A("🛠 Trucos", "cheat"),
     ];
     if (e.guests) acts.push(A(`🥂 Invitadas de hoy (${e.slotName})`, "guests", "gold"));
+    if (e.expedicion) acts.push(A(`🧭 Expedición: ${e.expedicion.label}`, "expedicion", "gold"));
     for (const c of e.chapters) acts.push(A(`⭐ ${displayName(c.who)}: ${c.label}`, `chapter:${c.id}`, "gold"));
     for (const id of e.night) acts.push(A(`🌙 Pasar la noche con ${displayName(id)}`, `night:${id}`, "hot"));
     hub.append($("h2", { textContent: e.header }),
@@ -4590,31 +4717,81 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
     root.append(p); const r = await wait; p.remove(); box.hidden = false; return r;
   }
 
+  // ---------- Libro: 3/4 cuadrícula de chicas + 1/4 panel (❓ guía, ❤ amor y lujuria, 🎞 clips) ----------
+  const clipId = (src) => (String(src).startsWith("data:") ? `d${src.length}:${src.slice(-40)}` : String(src));
+  const unlockedClips = (id) => (lsGet("vnclub:clips") ?? {})[id] ?? [];
+  function noteClip(key, src) {
+    const m = /^(?:dance|night|special|extra):([a-z0-9_]+)$/.exec(String(key)); if (!m || !src) return;
+    const all = lsGet("vnclub:clips") ?? {}, a = all[m[1]] ?? [], cid = clipId(src);
+    if (!a.includes(cid)) { a.push(cid); all[m[1]] = a; lsSet("vnclub:clips", all); }
+  }
+  function previewSrc(src) {
+    const v = $("video", { src, autoplay: true, playsInline: true, volume: settings.vol });
+    const wrap = $("div", { className: "vn-video", style: "z-index:12" }, [v, $("button", { textContent: "Cerrar", onclick: () => { v.pause(); wrap.remove(); } })]);
+    v.onended = () => { v.pause(); wrap.remove(); }; v.onerror = () => wrap.remove();
+    root.append(wrap); v.play().catch(() => {});
+  }
+  const iconSrc = (id) => CUT[id] ?? API.manualPoster(id) ?? API.poster(id) ?? null;
   function openBook() {
     if (!run) return;
-    root.querySelectorAll(".vn-book").forEach((n) => n.remove());
-    const g = VN.guide(run.ctx), roomName = (id) => (g.rooms.find((r) => r.id === id) ?? {}).name ?? id;
-    const p = $("div", { className: "vn-panel vn-book" });
-    p.append($("button", { className: "close", textContent: "Cerrar", onclick: () => p.remove() }), $("h2", { textContent: "📖 El libro" }),
-      $("div", { className: "row", textContent: `Día ${g.day} · ${VN.SLOT_NAMES[g.slot]} · 💰 ${g.money}${g.post ? " · Partida libre" : ""}` }), $("h3", { textContent: "Qué hacer ahora" }));
-    g.goals.forEach((t) => p.append($("div", { className: "row", textContent: t })));
-    p.append($("h3", { textContent: "La historia principal" }));
-    g.events.forEach((ev) => p.append($("div", { className: "row" + (ev.done ? " done" : ""), textContent: `${ev.done ? "✅" : "⬜"} Día ${ev.day}: ${ev.label}${ev.hint && !ev.done ? " — " + ev.hint : ""}` })));
-    p.append($("h3", { textContent: "Personajes (toca uno para ver sus pasos)" }));
-    [...g.chars].sort((a, b) => (b.present - a.present) || a.name.localeCompare(b.name)).forEach((c) => {
-      const d = $("details", { className: "vn-ch" });
-      d.append($("summary", { textContent: `${c.present ? "🟢" : "⚪"} ${c.name} · confianza ${c.trust} · lujuria ${c.lust}` }));
-      const L = (t) => d.append($("div", { className: "row", textContent: t }));
-      L(c.present ? `📍 Ahora está en ${roomName(c.where)}.` : "📍 Ahora no está en el club.");
-      L("🕒 Hoy: " + c.timeline.map((t) => `${t.name} → ${t.room ? roomName(t.room) : "no está"}`).join(" · ") + (c.core ? " (horario fijo)" : ""));
-      if (c.chapter) L(c.chapter.finished ? "⭐ Capítulos completos." : c.chapter.ready ? `⭐ Capítulo ${c.chapter.n}/${c.chapter.total}: disponible ahora.` : `⭐ Capítulo ${c.chapter.n}/${c.chapter.total}: confianza ${c.chapter.needTrust} y día ${c.chapter.needDay}.`);
-      if (c.want) L(c.want.finished ? "💢 Sus 5 escenas «te busca» hechas." : c.want.ready ? `${c.want.title} (${c.want.n}/5): disponible, entra por Seducir.` : `${c.want.title} (${c.want.n}/5): confianza ${c.want.needTrust}, lujuria ${c.want.needLust}${c.want.needNight ? " y la noche desbloqueada" : ""}.`);
-      L(c.night.unlocked ? "🌙 Noche desbloqueada." : `🌙 Para la noche faltan confianza ${c.night.needTrust} y lujuria ${c.night.needLust}.`);
-      L(`💋 Seducir: ${c.eroticOpen}/${c.eroticTotal} interacciones abiertas.`);
-      if (c.likes.length || c.dislikes.length) L(`🎁 Descubierto — le gusta: ${c.likes.join(", ") || "—"}; no le gusta: ${c.dislikes.join(", ") || "—"}.`);
-      p.append(d);
-    });
-    root.append(p);
+    root.querySelectorAll(".vn-book2").forEach((n) => n.remove());
+    const g = VN.guide(run.ctx), SLOTS = 20;
+    const roomName = (id) => (g.rooms.find((r) => r.id === id) ?? {}).name ?? id;
+    const known = g.chars.filter((c) => c.core || c.trust > 0 || c.lust > 0 || c.present).sort((a, b) => (b.core - a.core) || a.name.localeCompare(b.name));
+    const hidden = Math.max(SLOTS, known.length) - known.length;
+    let sel = known[0]?.id ?? null, mode = "grid";
+    const p = $("div", { className: "vn-book2" }), left = $("div", { className: "bk-left" }), right = $("div", { className: "bk-right" });
+    const title = $("span"), main = $("div", { className: "bk-main" });
+    left.append($("div", { className: "bk-top" }, [title, $("button", { className: "bk-x", textContent: "✕", onclick: () => p.remove() })]), main);
+    p.append(left, right); root.append(p);
+    const icon = (id, big) => { const src = iconSrc(id); const d = $("div", { className: "bk-ic" + (big ? " av" : "") }); if (src) d.style.backgroundImage = `url(${src})`; return d; };
+    function guideLines(c) {
+      const L = [], nx = g.events.find((e) => !e.done);
+      L.push(c.present ? `📍 Ahora está en ${roomName(c.where)}.` : "📍 Ahora no está en el club.");
+      L.push("🕒 Hoy: " + c.timeline.map((t) => `${t.name} → ${t.room ? roomName(t.room) : "no está"}`).join(" · "));
+      if (c.chapter) L.push(c.chapter.finished ? "⭐ Capítulos completos." : c.chapter.ready ? `⭐ Capítulo ${c.chapter.n}/${c.chapter.total}: disponible ahora, está en el menú principal.` : `⭐ Capítulo ${c.chapter.n}/${c.chapter.total}: necesitas confianza ${c.chapter.needTrust} y llegar al día ${c.chapter.needDay}.`);
+      if (c.want) L.push(c.want.finished ? "💢 Sus 5 escenas «te busca» están hechas." : c.want.ready ? `${c.want.title} (${c.want.n}/5): disponible, entra por Seducir.` : `${c.want.title} (${c.want.n}/5): necesitas confianza ${c.want.needTrust} y lujuria ${c.want.needLust}.`);
+      L.push(c.night.unlocked ? "🌙 La noche con ella está desbloqueada." : `🌙 Para la noche te faltan confianza ${c.night.needTrust} y lujuria ${c.night.needLust}.`);
+      L.push(`💋 Seducir: ${c.eroticOpen}/${c.eroticTotal} interacciones abiertas.`);
+      if (c.likes.length || c.dislikes.length) L.push(`🎁 Descubierto: le gusta ${c.likes.join(", ") || "—"}; no le gusta ${c.dislikes.join(", ") || "—"}.`);
+      if (nx) L.push(`📖 Siguiente paso de la historia: «${nx.label}» (hacia el día ${nx.day}). ${nx.hint ?? ""}`.trim());
+      return L;
+    }
+    function paintMain() {
+      const c = known.find((x) => x.id === sel);
+      main.replaceChildren(); main.className = "bk-main";
+      if (mode === "guide" && c) {
+        title.textContent = `❓ Qué hacer con ${c.name}`;
+        main.classList.add("txt"); guideLines(c).forEach((t) => main.append($("p", { textContent: t })));
+      } else if (mode === "clips" && c) {
+        title.textContent = `🎞 Clips de ${c.name}`;
+        const all = API.clips(c.id), got = new Set(unlockedClips(c.id));
+        const portrait = matchMedia("(orientation:portrait)").matches, cols = portrait ? 2 : 3, rows = Math.max(1, Math.ceil(all.length / cols));
+        main.classList.add("clips"); main.style.gridTemplateColumns = `repeat(${cols},1fr)`; main.style.gridTemplateRows = `repeat(${rows},minmax(110px,1fr))`;
+        if (!all.length) { main.classList.remove("clips"); main.classList.add("txt"); main.append($("p", { textContent: "Esta chica todavía no tiene clips cargados." })); }
+        all.forEach(({ label, src }, i) => {
+          if (got.has(clipId(src))) {
+            const v = $("video", { src, muted: true, preload: "metadata", playsInline: true }); v.onloadeddata = () => { try { v.currentTime = 0.5; } catch { /* sin seek */ } };
+            main.append($("div", { className: "bk-clip", onclick: () => previewSrc(src) }, [v, $("small", { textContent: label || `Clip ${i + 1}` })]));
+          } else main.append($("div", { className: "bk-clip lk", textContent: "?" }));
+        });
+      } else {
+        title.textContent = "📖 El libro";
+        main.classList.add("grid");
+        known.forEach((k) => { const d = icon(k.id); d.classList.toggle("sel", k.id === sel); d.title = k.name; d.onclick = () => { sel = k.id; paintAll(); }; main.append(d); });
+        for (let i = 0; i < hidden; i++) main.append($("div", { className: "bk-ic lock", textContent: "?" }));
+      }
+    }
+    function paintRight() {
+      right.replaceChildren();
+      const c = known.find((x) => x.id === sel); if (!c) return;
+      const bar = (label, v, col) => $("div", {}, [$("b", { textContent: label }), ` ${v}`, $("div", { className: "bk-bar" }, [$("i", { style: `width:${Math.max(0, Math.min(100, v))}%;background:${col}` })])]);
+      const tab = (txt, m) => $("button", { className: "bk-tab" + (mode === m ? " on" : ""), textContent: txt, onclick: () => { mode = mode === m ? "grid" : m; paintAll(); } });
+      right.append($("div", { className: "bk-hd" }, [icon(c.id, true), $("div", { className: "bk-nm", textContent: c.name })]),
+        $("div", { className: "bk-mid" }, [tab("❓", "guide"), $("div", { className: "bk-heart" }, [$("div", { className: "h", textContent: "❤" }), $("div", { className: "st" }, [bar("Amor", c.trust, "#ff3fb4"), bar("Lujuria", c.lust, "#ff8a3f")])]), tab("🎞", "clips")]));
+    }
+    function paintAll() { paintMain(); paintRight(); }
+    paintAll();
   }
 
   async function onRecap(e) {
@@ -5048,9 +5225,9 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
   const ROOMS = [["La barra", "Cócteles, charlas y la mejor vista del local."], ["El escenario", "Focos, música y mucho ensayo."], ["Los camerinos", "Espejos, brillo y secretos."], ["El despacho", "Cuentas, papeles y una silla muy seria."], ["La terraza", "Aire fresco y estrellas."]];
 
   // Lista cerrada: solo estos enlaces existen en el navegador. No hay barra para direcciones externas.
-  const ALLOWED = [["Xnxx (porno)", "xnxx.es/", "Enciclopedia sexual"], ["Erome", "erome.com", "Diccionario de porno"], ["Scrollx", "scrollx.org", "tiktok +18"], ["Rule34", "rule34.xxx", "Espacio del hentai"], ["xvideos", "xvideos.es", "Libros de porno"], ["YouTube", "https://www.youtube.com/", "Videos"], ["Rule34Video", "rule34video.com", "Asistente de pajas"], ["Biblioteca Digital Mundial", "https://www.loc.gov/collections/world-digital-library/", "Archivo cultural"]];
+  const ALLOWED = [["Wikipedia (español)", "https://es.wikipedia.org/", "Enciclopedia libre"], ["Wikcionario", "https://es.wiktionary.org/", "Diccionario libre"], ["OpenStreetMap", "https://www.openstreetmap.org/", "Mapa del mundo"], ["NASA", "https://www.nasa.gov/", "Espacio y ciencia"], ["Proyecto Gutenberg", "https://www.gutenberg.org/", "Libros de dominio público"], ["YouTube", "https://www.youtube.com/", "Videos"], ["Claude", "https://claude.ai/", "Asistente de IA"], ["Biblioteca Digital Mundial", "https://www.loc.gov/collections/world-digital-library/", "Archivo cultural"]];
   // Control parental fijo: dominios bloqueados y cualquier dirección externa que no esté en ALLOWED. Sin opción para desactivarlo.
-  const BLOCKED = Array.isArray(window.VN_BLOCKED_FIXED) && window.VN_BLOCKED_FIXED.length ? window.VN_BLOCKED_FIXED.map((d) => String(d).toLowerCase()) : ["scrollx.com", "scrollx.net", "scrollx.net", "youjizz.go", "youjizz.net", "rule34.co", "rule34.com", "gelbooru.com", "gelbooru.org", "safebooru.org", "erome.es", "xnxx.net"];
+  const BLOCKED = Array.isArray(window.VN_BLOCKED_FIXED) && window.VN_BLOCKED_FIXED.length ? window.VN_BLOCKED_FIXED.map((d) => String(d).toLowerCase()) : ["scrollx.com", "scrollx.org", "scrollx.net", "youjizz.com", "youjizz.net", "rule34.xxx", "rule34.com", "gelbooru.com", "gelbooru.org", "safebooru.org", "erome.com", "xnxx.es"];
   const UKEY = "vnclub:blocked";
   const userBlocked = () => { try { const a = JSON.parse(localStorage.getItem(UKEY) || "[]"); return Array.isArray(a) ? a.filter((x) => typeof x === "string").slice(0, 300) : []; } catch { return []; } };
   const removeBlocked = (d) => { const l = userBlocked().filter((x) => x !== d); try { localStorage.setItem(UKEY, JSON.stringify(l)); } catch { /* sin almacenamiento */ } };
