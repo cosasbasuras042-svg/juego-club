@@ -4577,7 +4577,7 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
 
   const displayName = (id) => id === "valdes" ? "Sr. Valdés" : (API.characters().find((c) => c.id === id)?.name ?? id);
   const deps = {
-    characters: () => API.characters().map((c) => c.id).filter((id) => !["rubi", "chicle", "arandano"].includes(id)), profile: (id) => API.profile(id),
+    characters: () => API.characters().map((c) => c.id).filter((id) => !["rubi", "chicle", "arandano", "calabaza", "fortnite3"].includes(id)), profile: (id) => API.profile(id),
     displayName, hasVideo: (k, id) => (k === "extra" ? Boolean(CLIPS[id]?.length) : API.hasVideo(k, id)),
   };
 
