@@ -2313,6 +2313,9 @@ if (typeof module !== "undefined") {
 @media (orientation:portrait){.vn-hubbar{top:128px}.hb-g{grid-template-columns:1fr 1fr}}
 @media (orientation:landscape) and (max-height:560px){.vn-hubbar{top:118px;gap:6px}.vn-hubbar button{width:38px;height:38px;font-size:17px}.vn-hubacts{top:34px;max-height:88%}}
 .vn-choices:empty{pointer-events:none}
+.vn-fg{position:absolute;inset:0;z-index:4;pointer-events:none;background-size:cover;background-position:center;display:none}
+.vn-chars{z-index:2}
+.vn-fg{z-index:3}
 
 </style>
 <script>
@@ -4656,7 +4659,8 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
       $("button", { className: "vn-cbtn", textContent: "📖", title: "Libro", onclick: (e) => { e.stopPropagation(); openBook(); } }),
       $("button", { className: "vn-cbtn", textContent: "📱", title: "Teléfono", onclick: (e) => { e.stopPropagation(); if (atHub && pending) pending.resolve("phone"); else note("El teléfono se abre desde el menú principal."); } }),
     ]);
-    root.append(bg, chars, hud, choicesEl, box, menu, corner);
+    fg = $("div", { className: "vn-fg" });
+    root.append(bg, chars, fg, hud, choicesEl, box, menu, corner);
     document.body.append(root);
     root.addEventListener("click", (ev) => { if (pending?.say && !ev.target.closest("button,.vn-char,.vn-panel,.vn-menu,.vn-corner,.vn-hub2,.ph-overlay")) pending.resolve(); });
     document.addEventListener("keydown", (e) => {
@@ -4675,7 +4679,7 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
   function paintBg(id, slot) {
     const url = BGIMG[`${BG_ALIAS[id] ?? id}_${slot === 3 ? "noche" : "dia"}`];
     bg.className = `vn-bg ${id} t${slot}${url ? " img" : ""}`;
-    bg.style.backgroundImage = url ? `url(${url})` : "";
+    bg.style.backgroundImage = url ? `url(${url})` : ""; bg.style.transform = GEO[BG_ALIAS[id] ?? id]?.flip ? "scaleX(-1)" : "";
   }
   function setView(v) {
     if (v.bg !== curBg) { curBg = v.bg; pcache = new Map(); }
@@ -4684,7 +4688,7 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
     return v;
   }
   // Poses: f = de frente, b = de espaldas, c = agachada (encuentro por celular), p = en el tubo. Se eligen al entrar a la sala y quedan fijas.
-  let curBg = "", viewPose = null, pcache = new Map(), backSet = new Set(), poleId = null;
+  let fg = null, curBg = "", viewPose = null, pcache = new Map(), backSet = new Set(), poleId = null;
   const rpick = (a) => a[Math.floor(Math.random() * a.length)];
   function poseFor(id) {
     const P = POSE[id]; if (!P) return null;
@@ -4750,16 +4754,39 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
     return r2 === CANCEL ? CANCEL : undefined;
   }
 
+  // Geometría por sala, en fracciones de la imagen de fondo (1254x620): horizonte (punto de fuga vertical), escala por perspectiva
+  // (altura = k * (pie - horizonte)) y lugares de pie en el piso libre (fuera de sillones y muebles). flip=true espeja fondo y lugares.
+  const GEO = {
+    barra: { hor: 0.45, k: 1.45, slots: [[0.52, 0.96], [0.74, 0.89], [0.36, 0.79], [0.6, 0.76], [0.88, 0.97]] },
+    camerinos: { hor: 0.45, k: 1.45, slots: [[0.52, 0.96], [0.74, 0.9], [0.4, 0.8], [0.6, 0.77], [0.86, 0.97]] },
+    escenario: { hor: 0.4, k: 1.45, slots: [[0.5, 0.79], [0.28, 0.78], [0.72, 0.78], [0.39, 0.74], [0.61, 0.74]] },
+    despacho: { hor: 0.4, k: 1.45, fg: 0.72, slots: [[0.3, 0.86], [0.7, 0.86], [0.5, 0.9]] },
+    calle: { hor: 0.45, k: 1.45, slots: [[0.42, 0.88], [0.64, 0.88], [0.3, 0.84], [0.78, 0.85]] },
+    terraza: { hor: 0.42, k: 1.45, slots: [[0.55, 0.96], [0.78, 0.9], [0.4, 0.86], [0.62, 0.79], [0.9, 0.97]] },
+  };
+  const IMG_AR = 1254 / 620;
   function layoutRoom(names, pick) {
-    const kids = [...chars.children], N = kids.length, portrait = matchMedia("(orientation:portrait)").matches;
-    kids.forEach((n, i) => {
-      const d = N === 1 ? 1 : i % 2, slot = (i + 0.5) / N, x = 50 + (slot * 100 - 50) * (d ? 1 : 0.72);
-      const h = portrait ? (d ? 34 : 27) : (d ? 84 : 66), bottom = portrait ? (d ? 20 : 30) : (d ? 2 : 14);
+    const kids = [...chars.children], N = kids.length, key = BG_ALIAS[curBg] ?? curBg, G = GEO[key];
+    const W = root.clientWidth || 844, H = root.clientHeight || 390;
+    const sc = Math.max(W / IMG_AR / H, 1), dh = sc * H, dw = dh * IMG_AR, ox = (W - dw) / 2, oy = (H - dh) / 2; // imagen "cover"
+    const toX = (fx) => ((ox + fx * dw) / W) * 100, toY = (fy) => ((oy + fy * dh) / H);
+    fg.style.display = "none";
+    if (G?.fg) { // muebles del frente (escritorio) por encima de las chicas
+      const url = bg.style.backgroundImage; fg.style.cssText = `display:block;background-image:${url};clip-path:inset(${toY(G.fg) * 100}% 0 0 0)`;
+    }
+    const order = kids.map((_, i) => i);
+    if (poleId) { const pi = kids.findIndex((n, i) => displayName(poleId) === names[i]); if (pi > 0) { order.splice(pi, 1); order.unshift(pi); } }
+    order.forEach((ki, s) => {
+      const n = kids[ki], i = ki, sl = G ? G.slots[Math.min(s, G.slots.length - 1)] : [0.2 + 0.6 * (i + 0.5) / N, 0.95];
+      const fx = G?.flip ? 1 - sl[0] : sl[0], fy = sl[1], hor = G?.hor ?? 0.45, k = G?.k ?? 1.45;
+      const cut = !!n.dataset.cutfeet, footY = toY(fy), hPx = k * (fy - hor) * dh * (cut ? 1.08 : 1);
       n.classList.add("seat"); n.dataset.name = names[i] ?? "";
-      n.style.cssText += `;left:${x}%;bottom:${n.dataset.cutfeet ? 0 : bottom}%;height:${n.dataset.cutfeet ? h + 6 : h}%;z-index:${2 + d};filter:${d ? "none" : "brightness(.88)"}`;
+      n.style.cssText += `;left:${toX(fx)}%;bottom:${(1 - footY) * 100 - (cut ? 3 : 0)}%;height:${(hPx / H) * 100}%;z-index:${Math.round(fy * 100)};filter:${s % 2 && N > 2 ? "brightness(.92)" : "none"}`;
       n.onclick = () => pick(i);
     });
   }
+
+  if (window.VN_DEBUG) window.__vn = { showChars, setView, layoutRoom, root: () => root, displayName };
 
   async function onChoice(e, st) {
     skip = false; document.getElementById("vnSkip")?.classList.remove("on");
