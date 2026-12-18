@@ -2319,6 +2319,21 @@ if (typeof module !== "undefined") {
 .vn-chars.geo{inset:0;top:0;bottom:0;padding:0;display:block}
 .vn-chars.geo .vn-char{position:absolute!important;width:auto;max-width:none!important;max-height:none;flex:none!important;margin:0!important;transform:translateX(-50%)!important}
 .vn-chars.geo .vn-char.seat::after{display:none}
+@media (orientation:landscape) and (max-height:560px){
+ .vn-map{padding:6px 10px;gap:4px;justify-content:flex-start}
+ .vn-map h2{font-size:16px}.vn-map p,.vn-map small,.vn-map div:not(.vn-rooms):not(.vn-room):not(.who){font-size:11px}
+ .vn-rooms{grid-template-columns:repeat(3,1fr);max-width:none;gap:6px}
+ .vn-room{min-height:0;padding:4px;gap:3px;flex-direction:row;align-items:center;flex-wrap:wrap}
+ .vn-room .rn{padding:4px 6px;font-size:12px;flex:0 0 100%}
+ .vn-room .who{gap:3px;flex-wrap:nowrap;overflow:hidden}
+ .vn-room .pj{width:42px;font-size:8px}.vn-room .av{width:28px;height:28px;border-width:1px}
+ .vn-room .pj span{max-width:42px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ .vn-room.street{grid-column:auto}.vn-room.street .who{display:none}
+ .vn-map>button{padding:5px 14px;font-size:12px}
+}
+@media (orientation:landscape) and (max-height:560px){
+ .vn-chars.geo.left ~ .vn-choices:not(.rm){left:auto;right:2%;width:50%;top:14%;bottom:30%}
+}
 
 </style>
 <script>
@@ -2359,6 +2374,7 @@ const VN = (() => {
     alarde: { label: "Presumir tus logros", lust: 0 },
   };
   const GIFTS = [
+    { id: "cafe", name: "Café con medialunas", price: 12, tags: ["bebida", "comida"], shop: "cafeteria" },
     { id: "pastel", name: "Pastel de crema", price: 30, tags: ["dulces", "comida"] },
     { id: "flores", name: "Ramo de flores", price: 40, tags: ["regalo", "halago"] },
     { id: "vinilo", name: "Disco de vinilo", price: 55, tags: ["musica", "regalo"] },
@@ -2387,7 +2403,7 @@ const VN = (() => {
     { id: "esposas", name: "Esposas de peluche", price: 50, tags: ["sensual"], lust: 8, shop: "intimo" },
   ];
   const OUT_SHOPS = [
-    { id: "boutique", name: "👗 Boutique Aurora" }, { id: "flores", name: "🌹 Floristería" }, { id: "pasteleria", name: "🍰 Pastelería" },
+    { id: "cafeteria", name: "☕ Cafetería" }, { id: "boutique", name: "👗 Boutique Aurora" }, { id: "flores", name: "🌹 Floristería" }, { id: "pasteleria", name: "🍰 Pastelería" },
     { id: "discos", name: "🎧 Discos, libros y vinos" }, { id: "intimo", name: "🔥 Tienda íntima (18+)" },
   ];
   const ROOMS = [
@@ -2868,7 +2884,54 @@ const VN = (() => {
     }
   }
 
-  const charMenu = (id, ctx) => (CORE.includes(id) ? coreMenu(id, ctx) : guestMenu(id, ctx));
+  // El señor Valdés: dueño del club. Está en su despacho de mañana a tarde; de noche se va a su casa.
+  const valHere = (st) => st.slot < NIGHT;
+  const VAL_REQ = ["cafe", "vino", "tarta"];
+  function* valSay(ctx, text) { yield { type: "say", who: "valdes", name: "Sr. Valdés", text, view: { bg: "despacho", show: ["valdes"] } }; }
+  function* valdesMenu(ctx) {
+    const { st, api, deps } = ctx, f = st.flags;
+    ctx.bg = "despacho"; f.vd_fav = f.vd_fav ?? 0;
+    const greet = ["Buenos días, {n}. El café del club es un insulto, pero aquí estamos.", "Pasa, {n}. Tengo diez minutos antes de la próxima factura.", "{n}, justo a tiempo. Dime qué necesitas antes de que anochezca."][st.slot] ?? "Dime.";
+    yield* valSay(ctx, greet.replace("{n}", st.name));
+    for (;;) {
+      const req = f.vd_reqDay === st.day ? f.vd_req : null, item = req ? GIFTS.find((g) => g.id === req) : null;
+      const opts = [{ t: "📊 ¿Cómo va el club?" }, { t: "💡 ¿Qué me recomiendas?" }, { t: item ? ((st.inv[item.id] ?? 0) > 0 ? `🧾 Entregarle: ${item.name}` : `🧾 Su encargo: ${item.name}`) : "🧾 ¿Necesitas algo?" }, { t: "← Despedirme" }];
+      const idx = yield { type: "choice", prompt: `Sr. Valdés · favores hechos: ${f.vd_fav}`, options: opts, view: { bg: "despacho", show: ["valdes"] } };
+      if (idx === 0) {
+        const core = CORE.filter((id) => deps.characters().includes(id)), rows = core.map((id) => ({ id, ...relOf(st, id) }));
+        const avg = rows.length ? Math.round(rows.reduce((a, r) => a + r.trust, 0) / rows.length) : 0;
+        const best = [...rows].sort((a, b) => b.trust - a.trust)[0], worst = [...rows].sort((a, b) => a.trust - b.trust)[0];
+        const tone = avg < 15 ? "Recién estamos empezando: casi nadie confía en ti todavía." : avg < 40 ? "Se nota progreso. El equipo empieza a mirarte distinto." : "El club respira. Tienes al equipo de tu lado.";
+        yield* valSay(ctx, `Día ${st.day} de ${LAST_DAY}. En caja hay ${st.money} 💰. ${tone}`);
+        if (best) yield* valSay(ctx, `La que más confía en ti es ${api.displayName(best.id)} (${best.trust})${worst && worst.id !== best.id ? `; la que menos, ${api.displayName(worst.id)} (${worst.trust})` : ""}. Confianza media: ${avg}.`);
+        if (st.money < 60) yield* valSay(ctx, "Y la caja está floja. Un turno de trabajo no te vendría mal.");
+      } else if (idx === 1) {
+        const g = guide(ctx), tips = (g.goals ?? []).slice(0, 3);
+        const rows = g.chars.filter((c) => c.core).sort((a, b) => b.trust - a.trust), top = rows[0], low = [...rows].sort((a, b) => a.trust - b.trust)[0];
+        yield* valSay(ctx, "Si yo estuviera en tu lugar, haría esto:");
+        for (const t of tips) yield* valSay(ctx, t);
+        if (top && top.trust > 0) yield* valSay(ctx, `Apuesta por ${top.name}: ya hay camino con ella (confianza ${top.trust}, lujuria ${top.lust}). Y no descuides a ${low.name} (confianza ${low.trust}).`);
+        if (st.ap > 0 && st.slot < NIGHT) yield* valSay(ctx, `Todavía te quedan ${st.ap} turno${st.ap === 1 ? "" : "s"} hoy. No los regales.`);
+      } else if (idx === 2) {
+        if (f.vd_doneDay === st.day) { yield* valSay(ctx, "Por hoy estoy servido. Vuelve mañana, si quieres hacerte el útil."); continue; }
+        if (!item) {
+          const id = VAL_REQ[st.day % VAL_REQ.length], it = GIFTS.find((g) => g.id === id), shop = OUT_SHOPS.find((s) => s.id === it.shop);
+          f.vd_req = id; f.vd_reqDay = st.day;
+          yield* valSay(ctx, `Hazme un favor: tráeme ${it.name.toLowerCase()}. Lo venden en ${shop?.name ?? "la calle"}, sales por el 🗺 mapa. Cuesta unos ${it.price} 💰 y te lo devuelvo con propina.`);
+          continue;
+        }
+        if ((st.inv[item.id] ?? 0) <= 0) { yield* valSay(ctx, `Aún no tienes ${item.name.toLowerCase()}. Sal a la calle, cómpralo y vuelve. No me hagas esperar.`); continue; }
+        st.inv[item.id]--; f.vd_fav++; f.vd_doneDay = st.day; f.vd_req = null;
+        const pay = Math.round(item.price * 2.5); st.money += pay;
+        yield* valSay(ctx, `Ah, justo lo que necesitaba. Toma ${pay} 💰, y no digas que el viejo no sabe agradecer.`);
+        const bonus = { 3: 100, 6: 250, 10: 500 }[f.vd_fav];
+        if (bonus) { st.money += bonus; yield* valSay(ctx, `Llevas ${f.vd_fav} favores. Ya eres de confianza: ${bonus} 💰 extra de la caja chica.`); }
+        yield { type: "note", text: `+${pay + (bonus ?? 0)} 💰 de Valdés`, view: { bg: "despacho", show: ["valdes"] } };
+      } else return 0;
+    }
+  }
+
+  const charMenu = (id, ctx) => (id === "valdes" ? valdesMenu(ctx) : CORE.includes(id) ? coreMenu(id, ctx) : guestMenu(id, ctx));
 
   // Salir del club: tiendas de fuera. Salir cuesta un turno; comprar dentro de la calle es gratis.
   function* outside(ctx) {
@@ -2891,35 +2954,36 @@ const VN = (() => {
 
   function mapLocations(ctx, present) {
     const { st } = ctx, all = [...present.core, ...present.guests];
-    return ROOMS.map((r) => { const who = all.filter((id) => whereIs(st, id) === r.id); return { id: r.id, name: r.name, icon: r.icon, who, event: !!placeEventFor(ctx, r, who) }; });
+    return ROOMS.map((r) => { const who = all.filter((id) => whereIs(st, id) === r.id); const ev = placeEventFor(ctx, r, who); if (r.id === "despacho" && valHere(st)) who.push("valdes"); return { id: r.id, name: r.name, icon: r.icon, who, event: !!ev }; });
   }
 
   function* roomVisit(room, ctx, present) {
     const { st, api } = ctx;
-    const here = [...present.core, ...present.guests].filter((id) => whereIs(st, id) === room.id);
+    const here0 = [...present.core, ...present.guests].filter((id) => whereIs(st, id) === room.id), here = here0;
     ctx.bg = room.bg;
-    const pe = placeEventFor(ctx, room, here);
+    const pe = placeEventFor(ctx, room, here0);
     if (pe) {
       st.done[pe.key] = true; ctx.w = pe.who; ctx.w2 = null; ctx.lastWho = pe.who;
       yield* runCmds(pe.ev.scene, ctx);
       st.log.push(`${SLOT_NAMES[st.slot]}: ✨ Momento en ${room.name.toLowerCase()} con ${api.displayName(pe.who)}`);
       return 1;
     }
-    const re = randomEventFor(ctx, here);
+    const re = randomEventFor(ctx, here0);
     if (re) {
       ctx.w = re.who; ctx.w2 = null; ctx.lastWho = re.who;
       yield* runCmds(re.ev.scene, ctx);
       st.log.push(`${SLOT_NAMES[st.slot]}: 🎲 Imprevisto en ${room.name.toLowerCase()} con ${api.displayName(re.who)}`);
       return 1;
     }
+    const hereV = room.id === "despacho" && valHere(st) ? ["valdes", ...here0] : here0;
     for (;;) {
-      if (!here.length) { yield { type: "say", who: null, name: "", text: `${room.d} No hay nadie ahora.`, view: { bg: room.bg, show: [] } }; return 0; }
-      const idx = yield { type: "choice", prompt: `${room.icon} ${room.name}: ${room.d}`, options: [...here.map((id) => ({ t: api.displayName(id), sub: `confianza ${api.trust(id)} · lujuria ${api.lust(id)}` })), { t: "← Volver al mapa" }], room: true, view: { bg: room.bg, show: here.slice(0, 6) } };
-      if (idx >= here.length) return 0;
-      ctx.lastWho = here[idx];
-      const jl = yield* jealousy(room, ctx, here, here[idx]);
+      if (!hereV.length) { yield { type: "say", who: null, name: "", text: `${room.d} No hay nadie ahora.`, view: { bg: room.bg, show: [] } }; return 0; }
+      const idx = yield { type: "choice", prompt: `${room.icon} ${room.name}: ${room.d}`, options: [...hereV.map((id) => (id === "valdes" ? { t: "Sr. Valdés", sub: "dueño del club" } : { t: api.displayName(id), sub: `confianza ${api.trust(id)} · lujuria ${api.lust(id)}` })), { t: "← Volver al mapa" }], room: true, view: { bg: room.bg, show: hereV.slice(0, 6) } };
+      if (idx >= hereV.length) return 0;
+      ctx.lastWho = hereV[idx] === "valdes" ? null : hereV[idx];
+      const jl = hereV[idx] === "valdes" ? 0 : yield* jealousy(room, ctx, here0, hereV[idx]);
       if (jl) return jl;
-      const used = yield* charMenu(here[idx], ctx);
+      const used = yield* charMenu(hereV[idx], ctx);
       if (used > 0) return used;
     }
   }
@@ -2934,6 +2998,7 @@ const VN = (() => {
       if (a === "back") return 0;
       if (a.startsWith("char:")) {
         const id = a.slice(5);
+        if (id === "valdes" && valHere(st)) { st.loc = "despacho"; yield* valdesMenu(ctx); continue; }
         if (![...present.core, ...present.guests].includes(id)) continue;
         st.loc = whereIs(st, id); ctx.bg = ROOMS.find((x) => x.id === st.loc)?.bg ?? "club"; ctx.lastWho = id;
         const used = yield* charMenu(id, ctx);
@@ -3155,7 +3220,7 @@ const VN = (() => {
         night: st.slot === NIGHT ? [...present.core, ...present.guests].filter((id) => api.nightUnlocked(id)) : [],
         nextArc: (5 - (st.day % 5)) % 5,
         wanting: [...present.core, ...present.guests].filter((id) => nextWant(ctx, id) >= 0),
-        phoneUnread: (st.phone?.msgs ?? []).filter((m) => !m.read).length, guests: present.guests.length > 0, loc: st.loc ?? "barra", view: { bg: (ROOMS.find((x) => x.id === (st.loc ?? "barra")) ?? ROOMS[0]).bg, show: [...present.core, ...present.guests].filter((id) => whereIs(st, id) === (st.loc ?? "barra")) },
+        phoneUnread: (st.phone?.msgs ?? []).filter((m) => !m.read).length, guests: present.guests.length > 0, loc: st.loc ?? "barra", view: { bg: (ROOMS.find((x) => x.id === (st.loc ?? "barra")) ?? ROOMS[0]).bg, show: [...((st.loc ?? "barra") === "despacho" && valHere(st) ? ["valdes"] : []), ...[...present.core, ...present.guests].filter((id) => whereIs(st, id) === (st.loc ?? "barra"))] },
         skill: st.skill ?? 0, lastDay: LAST_DAY,
       };
       const act = String(choice ?? "rest");
@@ -3182,7 +3247,8 @@ const VN = (() => {
       } else if (act === "cheat") { yield { type: "cheat", view: { bg: "club", show: [] } };
       } else if (act.startsWith("char:")) {
         const id = act.slice(5);
-        if ([...present.core, ...present.guests].includes(id)) {
+        if (id === "valdes" && valHere(st)) { st.loc = "despacho"; yield* valdesMenu(ctx); }
+        else if ([...present.core, ...present.guests].includes(id)) {
           st.loc = whereIs(st, id); ctx.bg = ROOMS.find((x) => x.id === st.loc)?.bg ?? "club"; ctx.lastWho = id;
           const jl = yield* jealousy(ROOMS.find((x) => x.id === st.loc) ?? ROOMS[0], ctx, [...present.core, ...present.guests].filter((g) => whereIs(st, g) === st.loc), id);
           used = jl || (yield* charMenu(id, ctx));
@@ -4743,7 +4809,7 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
 
   async function onSay(e, st) {
     const v = setView(e.view); const sid = e.who && e.who !== "you" && !v.show.includes(e.who) ? [...v.show, e.who] : v.show; showChars(sid, e.who);
-    if (GEO[BG_ALIAS[curBg] ?? curBg]?.fg && sid.length && sid.length <= 3) { chars.classList.add("geo"); layoutRoom(sid.map(displayName), () => {}); }
+    if (GEO[BG_ALIAS[curBg] ?? curBg]?.fg && sid.length && sid.length <= 3) { chars.classList.add("geo"); layoutRoom(sid.map(displayName), () => {}); chars.classList.remove("left"); }
     updateHud(st);
     nameEl.textContent = e.name; nextEl.hidden = true;
     backlog.push({ name: e.name, text: e.text }); if (backlog.length > 300) backlog.shift();
@@ -4779,11 +4845,12 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
       const url = bg.style.backgroundImage; fg.style.cssText = `display:block;background-image:${url};clip-path:inset(${toY(G.fg) * 100}% 0 0 0)`;
     }
     const order = kids.map((_, i) => i);
+    { const vi = names.findIndex((x) => x === displayName("valdes")); if (G?.fg && vi > 0) { order.splice(vi, 1); order.unshift(vi); } }
     if (poleId) { const pi = kids.findIndex((n, i) => displayName(poleId) === names[i]); if (pi > 0) { order.splice(pi, 1); order.unshift(pi); } }
     order.forEach((ki, s) => {
-      const n = kids[ki], i = ki, sl = G ? G.slots[Math.min(s, G.slots.length - 1)] : [0.2 + 0.6 * (i + 0.5) / N, 0.95];
-      const fx = G?.flip ? 1 - sl[0] : sl[0], fy = sl[1], hor = G?.hor ?? 0.45, k = G?.k ?? 1.45;
-      const cut = !!n.dataset.cutfeet, footY = toY(fy), hPx = k * (fy - hor) * dh * (cut ? 1.08 : 1);
+      const n = kids[ki], i = ki, isV = G?.fg && names[i] === displayName("valdes"), sl = G ? G.slots[Math.min(s, G.slots.length - 1)] : [0.2 + 0.6 * (i + 0.5) / N, 0.95];
+      const fx = G?.flip ? 1 - sl[0] : sl[0], fy = isV ? 1.35 : sl[1], hor = G?.hor ?? 0.45, k = G?.k ?? 1.45;
+      const cut = !!n.dataset.cutfeet, footY = toY(fy), hPx = isV ? 1.25 * dh : k * (fy - hor) * dh * (cut ? 1.08 : 1);
       n.classList.add("seat"); n.dataset.name = names[i] ?? "";
       n.style.cssText += `;left:${toX(fx)}%;bottom:${(1 - footY) * 100 - (cut ? 3 : 0)}%;height:${(hPx / H) * 100}%;z-index:${Math.round(fy * 100)};filter:${s % 2 && N > 2 ? "brightness(.92)" : "none"}`;
       n.onclick = () => pick(i);
@@ -4795,6 +4862,7 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
   async function onChoice(e, st) {
     skip = false; document.getElementById("vnSkip")?.classList.remove("on");
     setView(e.view); showChars(e.view.show, undefined, !!e.room); updateHud(st);
+    if (!e.room && GEO[BG_ALIAS[curBg] ?? curBg]?.fg && e.view.show.length && e.view.show.length <= 3) { chars.classList.add("geo", "left"); layoutRoom(e.view.show.map(displayName), () => {}); if (chars.firstChild && !matchMedia("(orientation:portrait)").matches) chars.firstChild.style.left = "27%"; }
     const wait = waitFor("choice");
     choicesEl.classList.toggle("long", e.options.length > 4);
     const clearChoice = () => { choicesEl.replaceChildren(); choicesEl.classList.remove("long", "sc", "rm"); root.classList.remove("scene-mode", "room-mode"); exitZone?.remove(); counter?.remove(); chars.querySelectorAll(".vn-char").forEach((n) => { n.onclick = null; }); };
@@ -4891,7 +4959,7 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
   async function onMap(e, st) {
     setView(e.view); chars.replaceChildren(); box.hidden = true; const wait = waitFor("map");
     const go = (v) => () => pending?.resolve(v);
-    const avatar = (id) => { const d = $("div", { className: "av" }); const img = API.manualPoster(id) || ART[id]; d.style.backgroundImage = img ? `url(${img})` : bust(id); return d; };
+    const avatar = (id) => { const d = $("div", { className: "av" }); const img = API.manualPoster(id) || ART[id] || POSE[id]?.f?.[0]?.u; d.style.backgroundImage = img ? `url(${img})` : bust(id); return d; };
     const room = (l) => $("div", { className: "vn-room" + (l.id === e.here ? " here" : "") }, [
       $("button", { className: "rn", textContent: `${l.icon} ${l.name}${l.event ? " ✨" : ""}`, title: l.event ? "Hay un momento especial aquí" : "", onclick: go("loc:" + l.id) }),
       $("div", { className: "who" }, l.who.length ? l.who.map((id) => $("button", { className: "pj", title: displayName(id), onclick: go("char:" + id) }, [avatar(id), $("span", { textContent: displayName(id) })])) : [$("i", { textContent: "vacía" })])]);
