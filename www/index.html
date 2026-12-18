@@ -2334,6 +2334,9 @@ if (typeof module !== "undefined") {
 @media (orientation:landscape) and (max-height:560px){
  .vn-chars.geo.left ~ .vn-choices:not(.rm){left:auto;right:2%;width:50%;top:14%;bottom:30%}
 }
+.bk-row{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.bk-ta{width:100%;background:#12081a;color:#ffd6f0;border:1px solid #4a2a63;border-radius:10px;padding:6px;font-size:11px;font-family:monospace}
+.bk-msg{font-size:12px;color:#f2c879;min-height:16px;margin-top:4px}
 
 </style>
 <script>
@@ -5135,7 +5138,52 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
       };
       p.append(row);
     }
+    p.append(backupBlock());
     root.append(p);
+  }
+
+  // Exportar / importar todo el progreso (partidas, galería, ajustes, teléfono) como texto o archivo.
+  const b64enc = (s) => btoa(unescape(encodeURIComponent(s))), b64dec = (s) => decodeURIComponent(escape(atob(s)));
+  function exportCode() {
+    const d = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k) d[k] = localStorage.getItem(k); } } catch { /* sin acceso */ }
+    return "CLUBSAVE1:" + b64enc(JSON.stringify({ v: 1, at: Date.now(), d }));
+  }
+  function importCode(text) {
+    const m = String(text).trim().replace(/\s+/g, "");
+    if (!m.startsWith("CLUBSAVE1:")) throw new Error("El texto no es una copia de seguridad del juego.");
+    const j = JSON.parse(b64dec(m.slice(10)));
+    if (!j || j.v !== 1 || typeof j.d !== "object") throw new Error("Copia de seguridad inválida.");
+    const keys = Object.keys(j.d); if (!keys.length) throw new Error("La copia está vacía.");
+    for (const k of keys) if (typeof j.d[k] !== "string") throw new Error("Copia dañada.");
+    for (const k of keys) localStorage.setItem(k, j.d[k]);
+    return keys.length;
+  }
+  function backupBlock() {
+    const box = $("div", { className: "bk-box" });
+    const ta = $("textarea", { className: "bk-ta", placeholder: "Aquí aparece el código al exportar. Para importar, pega aquí tu código o elige un archivo.", rows: 3 });
+    const msg = $("div", { className: "bk-msg" });
+    const say = (t) => { msg.textContent = t; };
+    const exp = $("button", { textContent: "📤 Exportar partidas", onclick: () => {
+      const code = exportCode(); ta.value = code;
+      try { navigator.clipboard?.writeText(code).then(() => say("Código copiado. Pégalo en un lugar seguro (notas, chat contigo mismo)."), () => say("Selecciona el texto y cópialo.")); } catch { say("Selecciona el texto y cópialo."); }
+      say(`Código listo (${Math.round(code.length / 1024)} KB). Copiado si el teléfono lo permite.`);
+    } });
+    const dl = $("button", { textContent: "💾 Guardar archivo", onclick: () => {
+      try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([exportCode()], { type: "text/plain" })); a.download = `club-partidas-${new Date().toISOString().slice(0, 10)}.txt`; document.body.append(a); a.click(); a.remove(); say("Archivo pedido. Si no baja, usa Exportar y copia el código."); } catch { say("No se pudo crear el archivo; usa Exportar y copia el código."); }
+    } });
+    const imp = $("button", { textContent: "📥 Importar", onclick: () => {
+      try {
+        if (!ta.value.trim()) { say("Pega primero el código o elige un archivo."); return; }
+        if (!confirm("Esto reemplaza tus partidas y ajustes actuales por los de la copia. ¿Seguir?")) return;
+        const n = importCode(ta.value); say(`Importado (${n} datos). Reiniciando…`); setTimeout(() => location.reload(), 900);
+      } catch (e) { say(String(e.message ?? e)); }
+    } });
+    const file = $("input", { type: "file", accept: ".txt,text/plain", style: "display:none", onchange: () => {
+      const f = file.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = () => { ta.value = String(r.result ?? ""); say("Archivo leído. Toca Importar."); }; r.readAsText(f);
+    } });
+    const pick = $("button", { textContent: "📂 Elegir archivo", onclick: () => file.click() });
+    box.append($("h2", { textContent: "Copia de seguridad", style: "margin-top:14px" }), $("div", { className: "bk-row" }, [exp, dl, pick, imp, file]), ta, msg);
+    return box;
   }
 
   function memoriesPanel() {
