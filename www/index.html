@@ -2588,7 +2588,7 @@ const VN = (() => {
 
   function availableChapters(ctx) {
     const { st, api, story } = ctx;
-    return story.chapters.filter((ch) => !st.done[ch.id] && holds(ch.when, api));
+    return story.chapters.filter((ch) => !/^(canela|miel|violeta|fresa)_c[1-4]$/.test(ch.id) && !st.done[ch.id] && holds(ch.when, api));
   }
   function pendingEvent(ctx) {
     const { st, api, story } = ctx;
@@ -2983,7 +2983,7 @@ const VN = (() => {
         const low = core.filter((id) => moodOf(st, id) < 35); if (low.length) yield* valSay(ctx, `Ojo: ${low.map(api.displayName).join(" y ")} anda${low.length > 1 ? "n" : ""} de mal humor. Un descanso o un regalo ayudaría.`);
         if (st.money < 60) yield* valSay(ctx, "Y la caja está floja. Un turno de trabajo no te vendría mal.");
       } else if (idx === 1) {
-        const g = guide(ctx), tips = (g.goals ?? []).slice(0, 3); { const si = storyInfo(st); if (si.hint) tips.unshift(`📖 Historia: ${si.hint}.`); }
+        const g = guide(ctx), tips = (g.goals ?? []).slice(0, 3);
         const rows = g.chars.filter((c) => c.core).sort((a, b) => b.trust - a.trust), top = rows[0], low = [...rows].sort((a, b) => a.trust - b.trust)[0];
         yield* valSay(ctx, "Si yo estuviera en tu lugar, haría esto:");
         for (const t of tips) yield* valSay(ctx, t);
@@ -3121,15 +3121,55 @@ const VN = (() => {
     { id: "m11", who: "violeta", place: "barra", slots: [0, 1, 2, 3], label: "Las cuentas de Violeta", hint: "Violeta te espera en la barra",
       lines: [N("La barra está vacía. Violeta repasa unas hojas con una calculadora en la mano."), { w: "violeta", t: "Con la gala bien llena, llegamos. Justo. No tenemos margen." }, N("Levanta la vista y por primera vez te sostiene la mirada sin esa dureza."), { w: "violeta", t: "Gracias por no haberte ido. La mayoría ya lo habría hecho." },
         { c: [{ t: "No me iría sin ustedes", fx: { violeta: [3, 1] }, r: [{ w: "violeta", t: "Cuidado con lo que prometes. Me lo voy a creer." }] }, { t: "Descansa un poco, yo me ocupo", fx: { violeta: [2, 2] }, r: [{ w: "violeta", t: "Hmm. Qué cosas dices. Está bien, un ratito." }] }] }], end: "Todo listo para la gala de rescate." },
+    { id: "m12", who: "canela", place: "barra", slots: [0, 1, 2, 3], label: "La verdad sobre Ferreyra", hint: "Canela quiere hablarte en la barra",
+      lines: [N("Canela te llama aparte, detrás de la barra, cuando el local ya está medio vacío."), { w: "canela", t: "Averigüé algo. Ferreyra no es solo el dueño del edificio: tiene un club propio al otro lado de la ciudad, y le conviene que este cierre." }, N("Te enseña una foto en su teléfono: Ferreyra brindando con dos hombres que reconoces del coche negro."),
+        { c: [{ t: "Enseñarle la foto a Violeta", fx: { canela: [2, 0], violeta: [1, 0] }, r: [{ w: "canela", t: "Buena idea. Ella sabrá qué hacer con esto." }] }, { t: "Guardarla hasta el momento justo", fx: { canela: [2, 1] }, r: [{ w: "canela", t: "Sabia decisión. Sin pruebas, no hay nada." }] }] },
+        { w: "canela", t: "Pase lo que pase, no estás solo en esto. Y eso para mí vale más que cualquier trato." }], end: "Ferreyra quiere cerrar el club para quedarse con el negocio." },
+    { id: "m13", who: "fresa", place: "terraza", slots: [0, 1, 2, 3], label: "La cacería", hint: "Fresa te espera en la terraza con noticias",
+      lines: [N("Fresa te espera en la terraza con un papel arrugado en la mano y una sonrisa peligrosa."), { w: "fresa", t: "Seguí al coche negro hasta un taller. Es de Ferreyra. Tienen una caja fuerte con papeles del club." },
+        { c: [{ t: "Planear cómo recuperar esos papeles", fx: { fresa: [3, 1] }, r: [{ w: "fresa", t: "Ahora hablamos mi idioma. Esta noche, tú y yo." }, N("Con sigilo y un poco de suerte, regresan al club con una carpeta de copias firmadas por Ferreyra: pruebas de sabotaje.")] }, { t: "Pedirle que no se meta en problemas", fx: { fresa: [1, 0] }, r: [{ w: "fresa", t: "Tú siempre tan prudente. Está bien, pero me debes una." }, N("Un contacto de ella consigue las copias por otro camino. Llegan al club en una carpeta sellada.")] }] },
+        { w: "fresa", t: "Ya tenemos con qué defendernos. Ahora toca que el show salga perfecto." }], end: "Tienes pruebas del sabotaje de Ferreyra." },
+    { id: "m14", who: "miel", place: "camerinos", slots: [0, 1, 2, 3], label: "El vestido de la gala", hint: "Miel te espera en los camerinos",
+      lines: [N("Miel te muestra un vestido blanco que cosió a escondidas, con puntadas finas y cuidadosas."), { w: "miel", t: "Lo hice para el show. Pero no sé si tengo derecho a ponérmelo." },
+        { c: [{ t: "Te lo mereces más que nadie", fx: { miel: [3, 1] }, r: [{ w: "miel", t: "Me haces sentir... valiente. Gracias." }] }, { t: "Pruébatelo, quiero verlo", fx: { miel: [2, 2] }, r: [{ w: "miel", t: "¿Ahora? Jijiji... bueno. No mires hasta que te diga." }, N("Cuando se da la vuelta, el vestido le queda perfecto. Miel se sonroja hasta las orejas.")] }] }], end: "Miel tiene su vestido para la gala." },
+    { id: "m15", who: "canela", place: "escenario", slots: [0, 1, 2, 3], label: "Antes del show", hint: "Canela organiza el ensayo general en el escenario",
+      lines: [N("El escenario está lleno de luces, cables y nervios. Canela da órdenes con voz firme, pero al verte se ablanda."), { w: "canela", t: "Ensayo general. Todo tiene que salir como lo planeamos." }, N("Después del último paso, el escenario queda en silencio."), { w: "canela", t: "Gracias por devolvernos la esperanza. De verdad." },
+        { c: [{ t: "Abrazarla", fx: { canela: [3, 2] }, r: [{ w: "canela", t: "Mmh... se siente bien. Quédate un momento así." }] }, { t: "Brindar con ella", fx: { canela: [2, 1] }, r: [{ w: "canela", t: "Por nosotras, y por el club." }] }] }], end: "Canela está lista para el gran show." },
+    { id: "m16", who: "fresa", place: "terraza", slots: [0, 1, 2, 3], label: "Lo que Fresa calla", hint: "Fresa quiere hablar en la terraza, a solas",
+      lines: [N("Fresa apoya los codos en la baranda, sin ese tono duro de siempre."), { w: "fresa", t: "Estuve a punto de irme el mes pasado. Estaba cansada de que todo se cayera." }, { w: "fresa", t: "Después llegaste tú. Y me dieron ganas de quedarme a ver qué pasaba." },
+        { c: [{ t: "Me alegra que te quedaras", fx: { fresa: [3, 2] }, r: [{ w: "fresa", t: "No me hagas ponerme sentimental. ...Pero a mí también." }] }, { t: "Si te vas, voy a ir a buscarte", fx: { fresa: [2, 3] }, r: [{ w: "fresa", t: "Jaja, eres un atrevido. Me gusta eso." }] }] }], end: "Fresa decide quedarse." },
   ];
+  const MAIN_META = {
+    m1: { ch: 1, needs: {}, day: 1 }, m2: { ch: 1, needs: { miel: 5 }, day: 1 }, m3: { ch: 2, needs: { violeta: 10 }, day: 2 }, m4: { ch: 1, needs: { canela: 10 }, day: 3 }, m5: { ch: 1, needs: { fresa: 10 }, day: 4 },
+    m6: { ch: 2, needs: { miel: 25, violeta: 15 }, day: 8 }, m7: { ch: 3, needs: { violeta: 35, miel: 20, canela: 15 }, day: 12 }, m8: { ch: 2, needs: { canela: 30, fresa: 15 }, day: 15 }, m9: { ch: 2, needs: { fresa: 30, canela: 20 }, day: 18 },
+    m10: { ch: 3, needs: { miel: 45, fresa: 25 }, day: 22 }, m11: { ch: 4, needs: { violeta: 55, miel: 35, canela: 30 }, day: 26 }, m12: { ch: 3, needs: { canela: 50, violeta: 40 }, day: 30 }, m13: { ch: 3, needs: { fresa: 50, canela: 40, miel: 35 }, day: 34 },
+    m14: { ch: 4, needs: { miel: 60, violeta: 50 }, day: 38 }, m15: { ch: 4, needs: { canela: 65, fresa: 50, miel: 50 }, day: 42 }, m16: { ch: 4, needs: { fresa: 65, violeta: 55 }, day: 46 },
+  };
+  const FINALE_NEEDS = { canela: 60, miel: 60, violeta: 60, fresa: 60 };
+  MAIN.splice(MAIN.length, 0);
+
+  MAIN.forEach((s) => Object.assign(s, MAIN_META[s.id]));
   const MAIN_ROOM = { barra: "a la barra", escenario: "al escenario", camerinos: "a los camerinos", despacho: "al despacho", terraza: "a la terraza" };
   const mainIdx = (st) => st.flags?.main ?? 0;
-  function storyInfo(st) {
-    const i = mainIdx(st);
-    if (i > MAIN.length) return { done: true };
-    if (i === MAIN.length) { const ok = st.slot === NIGHT && (st.loc ?? "barra") === "escenario" && (st.flags.mainDay ?? 0) < st.day; return { ready: ok, label: "🎤 Show de rescate", hint: "Show de rescate: ve al escenario de noche" }; }
-    const s = MAIN[i], ok = (st.flags.mainDay ?? 0) < st.day && (!s.slots || s.slots.includes(st.slot)) && (st.loc ?? "barra") === s.place;
-    return { ready: ok, label: s.label, hint: `${s.label}: ve ${MAIN_ROOM[s.place]}${(st.flags.mainDay ?? 0) >= st.day ? " (mañana)" : ""}` };
+  const NAMEOF = (api, id) => api.displayName(id);
+  function missingNeeds(ctx, s) {
+    const { st, api } = ctx, out = [];
+    for (const [id, t] of Object.entries(s.needs ?? {})) if (api.trust(id) < t) out.push(`confianza ${t} con ${NAMEOF(api, id)} (tienes ${api.trust(id)})`);
+    if (st.day < (s.day ?? 1)) out.push(`llegar al día ${s.day}`);
+    return out;
+  }
+  function storyInfo(ctx) {
+    const { st, api } = ctx, f = st.flags ?? {}, i = f.main ?? 0;
+    if (i > MAIN.length) return { done: true, total: MAIN.length + 1, n: MAIN.length + 1 };
+    const paced = (f.mainDay ?? 0) < st.day;
+    if (i === MAIN.length) {
+      const miss = Object.entries(FINALE_NEEDS).filter(([id, t]) => api.trust(id) < t).map(([id, t]) => `confianza ${t} con ${NAMEOF(api, id)} (tienes ${api.trust(id)})`); if (st.day < 50) miss.push("llegar al día 50");
+      const place = st.slot === NIGHT && (st.loc ?? "barra") === "escenario" && paced;
+      return { n: MAIN.length + 1, total: MAIN.length + 1, ready: !miss.length && place, label: "🎤 Show de rescate", miss, hint: miss.length ? `Capítulo final «Show de rescate»: te falta ${miss.join("; ")}` : "Capítulo final: ve al escenario de noche para el show de rescate" };
+    }
+    const s = MAIN[i], miss = missingNeeds(ctx, s), place = (!s.slots || s.slots.includes(st.slot)) && (st.loc ?? "barra") === s.place && paced;
+    const where = `ve ${MAIN_ROOM[s.place]}${paced ? "" : " (mañana)"}`;
+    return { n: i + 1, total: MAIN.length + 1, who: s.who, ch: s.ch, ready: !miss.length && place, label: s.label, miss, hint: miss.length ? `Capítulo ${i + 1} «${s.label}»: te falta ${miss.join("; ")}` : `Capítulo ${i + 1} «${s.label}»: ${where}` };
   }
   function* playMain(ctx) {
     const { st, api } = ctx, f = (st.flags ??= {}), i = mainIdx(st);
@@ -3145,7 +3185,7 @@ const VN = (() => {
         for (const r of o.r) yield { type: "say", who: r.w ?? null, name: r.w ? who(r.w) : "", text: String(r.t).replace("{n}", st.name), view: { bg, show: r.w ? [r.w] : [s.who] } };
       } else yield { type: "say", who: L.w ?? null, name: L.w ? who(L.w) : "", text: String(L.t).replace("{n}", st.name), view: { bg, show: L.w ? [L.w] : [s.who] } };
     }
-    f.main = i + 1; f.mainDay = st.day;
+    f.main = i + 1; f.mainDay = st.day; st.done[s.id] = true; if (s.ch) st.done[`${s.who}_c${s.ch}`] = true;
     yield { type: "note", text: `📖 ${s.end}`, view: { bg, show: [s.who] } };
   }
   function* mainFinale(ctx) {
@@ -3276,7 +3316,11 @@ const VN = (() => {
       let chapter = null;
       if (CORE.includes(id)) {
         let k = 0; while (k < 8 && st.done[`${id}_c${k + 1}`]) k++;
-        if (k < 8) { const [t, d] = story.chapReq[k]; chapter = { n: k + 1, total: 8, needTrust: t, needDay: d, ready: r.trust >= t && st.day >= d }; }
+        if (k < 4) {
+          const ms = MAIN.find((m) => m.who === id && m.ch === k + 1), si = storyInfo(ctx), mine = si.who === id && si.ch === k + 1;
+          const miss = ms ? missingNeeds(ctx, ms) : [];
+          chapter = { n: k + 1, total: 8, needTrust: ms?.needs?.[id] ?? 0, needDay: ms?.day ?? 1, ready: !!ms && !miss.length, hint: ms ? (miss.length ? `🔒 Capítulo ${k + 1}/8 «${ms.label}»: te falta ${miss.join("; ")}.` : (mine ? `📖 Capítulo ${k + 1}/8 «${ms.label}»: ${si.ready ? "disponible, abre el botón 📖 del club" : si.hint.replace(/^Capítulo \d+ «[^»]+»: /, "")}.` : `📖 Capítulo ${k + 1}/8 «${ms.label}»: se abre cuando termines el capítulo anterior de la historia.`)) : "" };
+        } else if (k < 8) { const [t, d] = story.chapReq[k]; chapter = { n: k + 1, total: 8, needTrust: t, needDay: d, ready: r.trust >= t && st.day >= d }; }
         else chapter = { n: 9, total: 8, ready: false, finished: true };
       }
       let wn = 0; while (wn < 5 && st.done[`want_${id}_${wn}`] !== undefined) wn++;
@@ -3290,6 +3334,7 @@ const VN = (() => {
       return { timeline, id, name: api.displayName(id), trust: r.trust, lust: r.lust, core: CORE.includes(id), present: here.has(id), where: here.get(id) ?? null, chapter, want, night: { unlocked: ng.unlocked, needTrust: ng.needTrust, needLust: ng.needLust }, eroticOpen, eroticTotal, likes: (st.known[id]?.likes ?? []), dislikes: (st.known[id]?.dislikes ?? []) };
     });
     const goals = [];
+    { const si = storyInfo(ctx); if (si.hint) goals.push(`📖 Historia principal ${si.n}/${si.total}: ${si.hint}.`); }
     if (next) goals.push(st.day >= next.day ? `📖 Historia: «${next.label}» está lista o pendiente de condiciones. ${next.hint}`.trim() : `📖 Historia: «${next.label}» llega hacia el día ${next.day} (faltan ${next.day - st.day}). ${next.hint}`.trim());
     const nextArc = (5 - (st.day % 5)) % 5;
     goals.push(nextArc === 0 ? "📅 Hoy hay pulso de historia: pasa el turno para verlo." : `📅 Próximo pulso de historia en ${nextArc} día${nextArc === 1 ? "" : "s"}.`);
@@ -3469,7 +3514,7 @@ const VN = (() => {
         nextArc: (5 - (st.day % 5)) % 5,
         wanting: [...present.core, ...present.guests].filter((id) => nextWant(ctx, id) >= 0),
         phoneUnread: (st.phone?.msgs ?? []).filter((m) => !m.read).length, guests: present.guests.length > 0, loc: st.loc ?? "barra", view: { bg: (ROOMS.find((x) => x.id === (st.loc ?? "barra")) ?? ROOMS[0]).bg, show: [...((st.loc ?? "barra") === "despacho" && valHere(st) ? ["valdes"] : []), ...[...present.core, ...present.guests].filter((id) => whereIs(st, id) === (st.loc ?? "barra"))] },
-        skill: st.skill ?? 0, lastDay: LAST_DAY, story: storyInfo(st),
+        skill: st.skill ?? 0, lastDay: LAST_DAY, story: storyInfo(ctx),
       };
       const act = String(choice ?? "rest");
       let used = 0; ctx.lastWho = null;
@@ -3494,7 +3539,7 @@ const VN = (() => {
       } else if (act === "phone") { yield* phoneMenu(ctx);
       } else if (act === "cheat") { yield { type: "cheat", view: { bg: "club", show: [] } };
       } else if (act === "main") {
-        if (storyInfo(st).ready) { yield* playMain(ctx); used = 1; }
+        if (storyInfo(ctx).ready) { yield* playMain(ctx); used = 1; }
       } else if (act.startsWith("char:")) {
         const id = act.slice(5);
         if (id === "valdes" && valHere(st)) { st.loc = "despacho"; yield* valdesMenu(ctx); }
@@ -5267,7 +5312,7 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
       const L = [], nx = g.events.find((e) => !e.done);
       L.push(c.present ? `📍 Ahora está en ${roomName(c.where)}.` : "📍 Ahora no está en el club.");
       L.push("🕒 Hoy: " + c.timeline.map((t) => `${t.name} → ${t.room ? roomName(t.room) : "no está"}`).join(" · "));
-      if (c.chapter) L.push(c.chapter.finished ? "⭐ Capítulos completos." : c.chapter.ready ? `⭐ Capítulo ${c.chapter.n}/${c.chapter.total}: disponible ahora, está en el menú principal.` : `⭐ Capítulo ${c.chapter.n}/${c.chapter.total}: necesitas confianza ${c.chapter.needTrust} y llegar al día ${c.chapter.needDay}.`);
+      if (c.chapter?.hint) L.push(c.chapter.hint); else if (c.chapter) L.push(c.chapter.finished ? "⭐ Capítulos completos." : c.chapter.ready ? `⭐ Capítulo ${c.chapter.n}/${c.chapter.total}: disponible ahora, está en el menú principal.` : `⭐ Capítulo ${c.chapter.n}/${c.chapter.total}: necesitas confianza ${c.chapter.needTrust} y llegar al día ${c.chapter.needDay}.`);
       if (c.want) L.push(c.want.finished ? "💢 Sus 5 escenas «te busca» están hechas." : c.want.ready ? `${c.want.title} (${c.want.n}/5): disponible, entra por Seducir.` : `${c.want.title} (${c.want.n}/5): necesitas confianza ${c.want.needTrust} y lujuria ${c.want.needLust}.`);
       L.push(c.night.unlocked ? "🌙 La noche con ella está desbloqueada." : `🌙 Para la noche te faltan confianza ${c.night.needTrust} y lujuria ${c.night.needLust}.`);
       L.push(`💋 Seducir: ${c.eroticOpen}/${c.eroticTotal} interacciones abiertas.`);
