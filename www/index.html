@@ -2904,15 +2904,24 @@ const VN = (() => {
       yield { type: "note", text: `${n} no estaba de humor · −confianza`, view: v };
       return 1;
     }
-    const L = {
-      canela: ["¡Ay! Con esa mano tan suelta... pero me gusta, no pares de mirarme así.", "Mmh... me dejo llevar. Tu abrazo es calentito.", "Eso... eso hace que me tiemblen las rodillas. Sigue, anda."],
-      miel: ["¡Ey! ¡Qué atrevido! Jijiji... otra vez, si te portas bien.", "Ay, me encanta cuando me abrazas así, tan cerquita.", "Me haces cosquillas... y otras cosas también."],
-      violeta: ["Qué descaro. Pero no te voy a decir que pares.", "Quédate así un momento. No digas nada.", "Si sigues, me vas a hacer olvidar que estoy trabajando."],
-      fresa: ["¡Oye! A la próxima te muerdo. Aunque... no estuvo mal.", "Cuidado, que me acostumbro. Y yo no suelo dejar que nadie me abrace.", "Eres un peligro. Y me gusta."],
-    }[id] ?? ["Qué pícaro eres... pero me gusta.", "Me gusta estar cerca de ti.", "Hmm... sigue."];
-    yield say(L[i]);
-    yield { type: "say", who: null, name: "", text: "El ambiente se calienta entre los dos, pero el resto del club sigue a lo suyo. Lo dejan ahí, con una sonrisa y ganas de más.", view: v };
-    addMood(st, id, 6); bump(st, id, 1, 3);
+    const score = (api.trust(id) + api.lust(id)) / 2, tier = score < 50 ? 0 : score < 75 ? 1 : 2;
+    const R = {
+      canela: [["¡Ay! Con esa mano tan suelta... pero me gusta, no pares de mirarme así.", "Mmh... me dejo llevar. Tu abrazo es calentito.", "Eso hace que me tiemblen las rodillas. Sigue, anda."],
+        ["Otra vez... y esta vez no voy a fingir que me molesta. Ven más cerca.", "No me sueltes. Siento tu respiración en la nuca y se me va la cabeza.", "Si sigues así, se me olvida que hay gente alrededor... y no sé si me importa."],
+        ["Ya no me escondo contigo. Me tienes entera, y lo sabes.", "Abrázame fuerte. Esta noche no pienso soltarte, ¿me oyes?", "Me vas a volver loca. Quédate después del cierre y te lo demuestro."]],
+      miel: [["¡Ey! ¡Qué atrevido! Jijiji... otra vez, si te portas bien.", "Ay, me encanta cuando me abrazas así, tan cerquita.", "Me haces cosquillas... y otras cosas también."],
+        ["Uy, me puse colorada. Pero no te vayas, quédate a mi lado.", "Contigo me siento segura y a la vez muy nerviosa. Es raro y me encanta.", "Qué cosas me haces sentir... mira cómo se me pone el corazón."],
+        ["Contigo ya no tengo vergüenza. Hazme lo que quieras... con cariño, ¿sí?", "Llévame a algún sitio donde estemos solos, por favor.", "Me tienes derretida. Quédate esta noche conmigo, pídeselo a tu corazón."]],
+      violeta: [["Qué descaro. Pero no te voy a decir que pares.", "Quédate así un momento. No digas nada.", "Si sigues, me vas a hacer olvidar que estoy trabajando."],
+        ["Ya sabes que conmigo no hace falta hablar tanto. Sigue mirándome así.", "Tu mano en mi cintura dice más que cien palabras. No la quites.", "Estás jugando con fuego. Y yo no soy de las que se apartan."],
+        ["Contigo bajo la guardia y sin explicaciones. Ven, que esto se va a poner serio.", "Cierra la puerta. No quiero que nadie interrumpa esto.", "Dime que te quedas esta noche. No te lo pido dos veces."]],
+      fresa: [["¡Oye! A la próxima te muerdo. Aunque... no estuvo mal.", "Cuidado, que me acostumbro. Y yo no suelo dejar que nadie me abrace.", "Eres un peligro. Y me gusta."],
+        ["Te voy a devolver cada una, ¿sabes? Con intereses. Y no vas a protestar.", "No me sueltes todavía. Dame un segundo y después hacemos lo que quieras.", "Con esa boca me estás metiendo en problemas, y me encantan los problemas."],
+        ["Contigo no actúo de dura. Hoy me toca ser tuya, y a ti tocarme a mí.", "Aprieta más. Quiero sentirte cerca, sin nada de por medio.", "Termina el turno y espérame en la puerta. Esta noche no te vas solo."]],
+    }[id] ?? [["Qué pícaro eres... pero me gusta.", "Me gusta estar cerca de ti.", "Hmm... sigue."], ["Ya no me haces sonrojar tanto. Ahora me haces querer más.", "Quédate cerca. Me hace bien.", "Sigue, no pares."], ["Contigo me siento libre. Quédate conmigo.", "Abrázame fuerte.", "Esta noche no te vayas."]];
+    yield say(R[tier][i]);
+    yield { type: "say", who: null, name: "", text: ["El ambiente se calienta entre los dos, pero el resto del club sigue a lo suyo. Se separan con una sonrisa y ganas de más.", "Se quedan un rato demasiado cerca, respirando el mismo aire. Cuando se separan, ninguno de los dos quiere que se acabe.", "Entre ellos ya no hay nada que decir. La tensión llega al máximo y se va apagando la luz mientras se miran, con la promesa clara de lo que viene después."][tier], view: v };
+    addMood(st, id, 6 + tier * 2); bump(st, id, 1, 3 + tier);
     yield { type: "note", text: `${n}: +lujuria · +confianza · +ánimo`, view: v };
     return 1;
   }
