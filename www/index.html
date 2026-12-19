@@ -2347,6 +2347,8 @@ if (typeof module !== "undefined") {
  .scene-mode .vn-chars{right:0;left:0;top:6%;bottom:4%}
  .vn-choices.sc{width:34%}
 }
+.vn-hubbar button.alert{animation:pulseA 1.2s infinite;border-color:#f2c879}
+@keyframes pulseA{50%{box-shadow:0 0 14px #f2c879}}
 
 </style>
 <script>
@@ -2981,7 +2983,7 @@ const VN = (() => {
         const low = core.filter((id) => moodOf(st, id) < 35); if (low.length) yield* valSay(ctx, `Ojo: ${low.map(api.displayName).join(" y ")} anda${low.length > 1 ? "n" : ""} de mal humor. Un descanso o un regalo ayudaría.`);
         if (st.money < 60) yield* valSay(ctx, "Y la caja está floja. Un turno de trabajo no te vendría mal.");
       } else if (idx === 1) {
-        const g = guide(ctx), tips = (g.goals ?? []).slice(0, 3);
+        const g = guide(ctx), tips = (g.goals ?? []).slice(0, 3); { const si = storyInfo(st); if (si.hint) tips.unshift(`📖 Historia: ${si.hint}.`); }
         const rows = g.chars.filter((c) => c.core).sort((a, b) => b.trust - a.trust), top = rows[0], low = [...rows].sort((a, b) => a.trust - b.trust)[0];
         yield* valSay(ctx, "Si yo estuviera en tu lugar, haría esto:");
         for (const t of tips) yield* valSay(ctx, t);
@@ -3073,6 +3075,99 @@ const VN = (() => {
     else { for (const id of crew) addMood(st, id, 8); st.money += 60; yield* sayN("Todos ríen. Entre brindis y bromas, caen +60 💰 en propinas.", "terraza", crew); }
     yield say("valdes", "Sr. Valdés", "Buena noche. Cuídalas y el club se cuida solo. Ahora todos a descansar.");
     f.parties = (f.parties ?? 0) + 1; yield { type: "note", text: `🎉 Fiesta de aniversario #${f.parties}`, view: { bg: "terraza", show: crew } };
+  }
+
+
+  // ===== Historia principal lineal: cada paso lo protagoniza una chica y desbloquea el siguiente =====
+  const V = (t) => ({ w: "valdes", t }), N = (t) => ({ t });
+  const MAIN = [
+    { id: "m1", who: "violeta", place: "despacho", slots: [0, 1, 2], label: "Conocer a Violeta", hint: "Valdés te espera en el despacho",
+      lines: [N("Valdés te presenta a Violeta, que lleva la barra y los libros del club. Ella ni levanta la vista de unos papeles."), V("{n}, ella es Violeta. Si algo cuadra en este club, es gracias a ella."), { w: "violeta", t: "Encantada. No me hagas perder el tiempo, ¿sí?" }, N("Sobre el escritorio hay facturas sin pagar. Muchas."), { w: "violeta", t: "Mira esto. Tres meses de atraso con el alquiler. Valdés cree que no lo sé." }, V("Violeta..."), { w: "violeta", t: "Si vas a trabajar aquí, tienes que saber en qué barco estás." },
+        { c: [{ t: "Cuenta conmigo, lo vamos a arreglar.", fx: { violeta: [2, 0] }, r: [{ w: "violeta", t: "Veremos si lo sostienes cuando se ponga difícil." }] }, { t: "Eso no es mi problema.", fx: { violeta: [-1, 0] }, r: [{ w: "violeta", t: "Entonces no te acostumbres a quedarte." }] }] },
+        V("Por cierto, mañana el camerino está hecho un desastre. Dale una limpieza. Hay trabajo para ti.")], end: "Nueva tarea: limpiar el camerino." },
+    { id: "m2", who: "miel", place: "camerinos", slots: [0, 1, 2], label: "Limpiar el camerino", hint: "Limpia el camerino que te pidió Valdés",
+      lines: [N("Entras al camerino con balde y trapeador. Hay ropa tirada, cajas y olor a laca. Entre las perchas se oye un sollozo bajito."), { w: "miel", t: "¡Ay! ¡No mires! Estaba... ensayando. Sí, ensayando." }, N("Miel esconde algo a la espalda: un papel roto por la mitad."),
+        { c: [{ t: "¿Qué escondes?", fx: { miel: [1, 0] }, r: [{ w: "miel", t: "Lo encontré en el cajón del tocador. Parece un contrato, pero está roto y tiene el nombre del club." }] }, { t: "Ayudarla a limpiar sin preguntar", fx: { miel: [2, 0] }, r: [{ w: "miel", t: "Gracias, eres amable. Mira... lo encontré en el tocador. Es un contrato roto." }] }] },
+        { w: "miel", t: "Por favor, no se lo digas a nadie todavía. Tengo miedo de lo que significa." }, N("Terminan de limpiar charlando bajito. Antes de que te vayas, Miel guarda el papel en su bolsillo.")], end: "Miel guarda un papel misterioso." },
+    { id: "m3", who: "violeta", place: "camerinos", slots: [0, 1, 2], label: "Volver a limpiar el camerino", hint: "Vuelve a limpiar el camerino (otro día)",
+      lines: [N("Al día siguiente vuelves al camerino con el trapeador. Esperas encontrar a Miel, pero quien está ahí es otra persona."), { w: "violeta", t: "Tú. Justo la persona que buscaba." }, N("Violeta revisa el tocador con prisa, abriendo cajones uno tras otro."), { w: "violeta", t: "Ayer faltaba un papel del cajón, y Miel andaba muy nerviosa. ¿Sabes algo?" },
+        { c: [{ t: "Se lo cuento todo", fx: { violeta: [3, 0] }, r: [{ w: "violeta", t: "Gracias por ser sincero. Eso dice mucho de ti. Y no seas duro con Miel: es solo una chica asustada." }] }, { t: "Me hago el tonto", fx: { violeta: [-1, 0] }, r: [{ w: "violeta", t: "Mientes mal. Lo dejaré pasar, por ahora." }] }] },
+        { w: "violeta", t: "Si encuentras algo más, ven a mí primero. Es una promesa que te pido." }], end: "Violeta busca la otra mitad del papel." },
+    { id: "m4", who: "canela", place: "escenario", slots: [0, 1, 2, 3], label: "Ensayo con Canela", hint: "Canela ensaya en el escenario",
+      lines: [N("En el escenario, Canela practica una coreografía ella sola. Se detiene al verte."), { w: "canela", t: "¿Vienes a mirar? Puedes quedarte, pero ayúdame con la música." }, N("Mientras ajustas el equipo, ella te cuenta algo con voz más baja."), { w: "canela", t: "Ayer vino un hombre muy elegante, preguntando por Valdés y mirando las paredes como si ya fueran suyas. Ferreyra, creo que se llama." },
+        { c: [{ t: "¿Quién es?", fx: { canela: [1, 0] }, r: [{ w: "canela", t: "El dueño del edificio. Si algo pasa con el alquiler, él decide." }] }, { t: "Invitarla a un trago después", fx: { canela: [2, 1] }, r: [{ w: "canela", t: "Jaja, qué galante. Acepto, si me ayudas con la barra después." }] }] },
+        { w: "canela", t: "Todas queremos que el club siga. Solo falta saber cómo." }], end: "Ferreyra, el dueño del edificio, ronda el club." },
+    { id: "m5", who: "fresa", place: "terraza", slots: [0, 1, 2, 3], label: "Fresa en la terraza", hint: "Fresa te quiere enseñar algo en la terraza",
+      lines: [N("En la terraza, Fresa mira la calle con los brazos cruzados."), { w: "fresa", t: "Ya era hora. Mira abajo: ese coche negro lleva tres días estacionado frente a la puerta." }, N("Dentro del coche, alguien parece tomar fotos del local."),
+        { c: [{ t: "Bajar a hablar con ellos", fx: { fresa: [2, 0] }, r: [{ w: "fresa", t: "¡Eso es! Vamos." }, N("El coche arranca antes de que se acerquen. Alcanzas a anotar la patente.")] }, { t: "Vigilar sin que lo noten", fx: { fresa: [1, 1] }, r: [{ w: "fresa", t: "Inteligente. Me gusta que pienses antes de actuar." }] }] },
+        { w: "fresa", t: "Si esa gente quiere cerrar el club, tendrá que pasar sobre mí." }], end: "Alguien vigila el club desde un coche." },
+    { id: "m6", who: "miel", place: "barra", slots: [0, 1, 2, 3], label: "Miel y el papel", hint: "Miel te espera en la barra",
+      lines: [{ w: "miel", t: "Encontré la otra mitad del papel detrás de la barra, dentro de una caja de servilletas." }, N("Juntan las dos mitades sobre la madera. Es el contrato de alquiler del local. Una cláusula marcada dice: el club debe demostrar ganancias antes del día 50, o el local pasa a manos del dueño."), { w: "miel", t: "Entonces... ¿nos van a echar?" },
+        { c: [{ t: "No dejaré que pase", fx: { miel: [3, 1] }, r: [{ w: "miel", t: "Gracias. De verdad. Contigo me siento más tranquila." }] }, { t: "Hay que decírselo a las demás", fx: { miel: [2, 0] }, r: [{ w: "miel", t: "Tienes razón. Juntas somos más fuertes." }] }] }], end: "El club debe dar ganancias antes del día 50." },
+    { id: "m7", who: "violeta", place: "despacho", slots: [0, 1, 2], label: "Enfrentar a Valdés", hint: "Habla con Valdés y Violeta en el despacho",
+      lines: [N("Violeta extiende el contrato sobre el escritorio. Valdés lo mira un rato largo."), { w: "violeta", t: "Lo sabías. Y no nos dijiste nada." }, V("Lo oculté para no preocuparlas. Hace meses que busco una salida y no la encuentro."),
+        { c: [{ t: "Perdonarlo y buscar una solución juntos", fx: { violeta: [2, 0] }, flag: "vd_fav", r: [V("Gracias, {n}. No lo olvidaré."), { w: "violeta", t: "Está bien. Pero se acabaron los secretos." }] }, { t: "Reclamarle por ocultarlo", fx: { violeta: [1, 1] }, r: [V("Tienes razón. Me lo merezco."), { w: "violeta", t: "Hablaremos de esto después. Ahora hay que actuar." }] }] },
+        V("Hay una opción: un show de gala que llene el local y demuestre que el club vale. Pero necesita a todas, y necesita estar bien preparado.")], end: "Plan: un gran show de rescate." },
+    { id: "m8", who: "canela", place: "camerinos", slots: [0, 1, 2, 3], label: "El plan de Canela", hint: "Canela reúne al equipo en los camerinos",
+      lines: [N("Canela reúne a las chicas en los camerinos, entre espejos y perchas. Hay café y nervios."), { w: "canela", t: "Si hacemos esto, lo hacemos bien. Cada una pone lo suyo." },
+        { c: [{ t: "Una noche elegante, con clase", fx: { canela: [1, 0], violeta: [1, 0] }, flag: "theme_elegante", r: [{ w: "canela", t: "Me gusta. Vestidos, copas y buena música." }] }, { t: "Una noche de fuego, atrevida", fx: { canela: [1, 1], fresa: [1, 1] }, flag: "theme_fuego", r: [{ w: "canela", t: "Eso sí que va a llamar la atención. Cuenta conmigo." }] }] },
+        { w: "canela", t: "Ahora hay que ensayar. Cada una contigo, una por una." }], end: "El show de rescate tiene tema." },
+    { id: "m9", who: "fresa", place: "escenario", slots: [0, 1, 2, 3], label: "Ensayo con Fresa", hint: "Ensaya con Fresa en el escenario",
+      lines: [N("Fresa te espera en el escenario con una toalla al hombro y la respiración agitada."), { w: "fresa", t: "Si me voy a lucir en el show, quiero ensayar a fondo. Y tú vas a ayudarme." }, N("Repiten el número una y otra vez hasta que le sale perfecto."),
+        { c: [{ t: "Felicitarla", fx: { fresa: [2, 1] }, r: [{ w: "fresa", t: "Jaja, no te acostumbres. Pero gracias, de verdad." }] }, { t: "Corregirle un paso", fx: { fresa: [1, 0] }, r: [{ w: "fresa", t: "¿Ah sí? A ver, muéstrame cómo." }] }] }], end: "Fresa está lista para el show." },
+    { id: "m10", who: "miel", place: "terraza", slots: [0, 1, 2, 3], label: "Los nervios de Miel", hint: "Miel está en la terraza, nerviosa",
+      lines: [N("Miel mira las luces de la ciudad desde la terraza, abrazándose los brazos."), { w: "miel", t: "Todo depende de nosotras, ¿no? Me da tanto miedo fallar." },
+        { c: [{ t: "Confío en ti", fx: { miel: [3, 1] }, r: [{ w: "miel", t: "Eso... es lo que necesitaba oír. Gracias." }] }, { t: "Respirar juntos, un rato", fx: { miel: [2, 2] }, r: [{ w: "miel", t: "Qué calentito se siente estar a tu lado. Ya no tengo tanto miedo." }] }] }], end: "Miel recupera la confianza." },
+    { id: "m11", who: "violeta", place: "barra", slots: [0, 1, 2, 3], label: "Las cuentas de Violeta", hint: "Violeta te espera en la barra",
+      lines: [N("La barra está vacía. Violeta repasa unas hojas con una calculadora en la mano."), { w: "violeta", t: "Con la gala bien llena, llegamos. Justo. No tenemos margen." }, N("Levanta la vista y por primera vez te sostiene la mirada sin esa dureza."), { w: "violeta", t: "Gracias por no haberte ido. La mayoría ya lo habría hecho." },
+        { c: [{ t: "No me iría sin ustedes", fx: { violeta: [3, 1] }, r: [{ w: "violeta", t: "Cuidado con lo que prometes. Me lo voy a creer." }] }, { t: "Descansa un poco, yo me ocupo", fx: { violeta: [2, 2] }, r: [{ w: "violeta", t: "Hmm. Qué cosas dices. Está bien, un ratito." }] }] }], end: "Todo listo para la gala de rescate." },
+  ];
+  const MAIN_ROOM = { barra: "a la barra", escenario: "al escenario", camerinos: "a los camerinos", despacho: "al despacho", terraza: "a la terraza" };
+  const mainIdx = (st) => st.flags?.main ?? 0;
+  function storyInfo(st) {
+    const i = mainIdx(st);
+    if (i > MAIN.length) return { done: true };
+    if (i === MAIN.length) { const ok = st.slot === NIGHT && (st.loc ?? "barra") === "escenario" && (st.flags.mainDay ?? 0) < st.day; return { ready: ok, label: "🎤 Show de rescate", hint: "Show de rescate: ve al escenario de noche" }; }
+    const s = MAIN[i], ok = (st.flags.mainDay ?? 0) < st.day && (!s.slots || s.slots.includes(st.slot)) && (st.loc ?? "barra") === s.place;
+    return { ready: ok, label: s.label, hint: `${s.label}: ve ${MAIN_ROOM[s.place]}${(st.flags.mainDay ?? 0) >= st.day ? " (mañana)" : ""}` };
+  }
+  function* playMain(ctx) {
+    const { st, api } = ctx, f = (st.flags ??= {}), i = mainIdx(st);
+    if (i === MAIN.length) { yield* mainFinale(ctx); return; }
+    const s = MAIN[i], bg = s.place, who = (w) => (w === "valdes" ? "Sr. Valdés" : api.displayName(w));
+    const crewIn = (L) => (L.w ? [L.w] : [s.who]);
+    for (const L of s.lines) {
+      if (L.c) {
+        const k = yield { type: "choice", prompt: "¿Qué haces?", options: L.c.map((o) => ({ t: o.t })), view: { bg, show: [s.who] } };
+        const o = L.c[Math.max(0, Math.min(L.c.length - 1, Number(k) || 0))];
+        for (const [id, d] of Object.entries(o.fx ?? {})) bump(st, id, d[0], d[1]);
+        if (o.flag === "vd_fav") f.vd_fav = (f.vd_fav ?? 0) + 1; else if (o.flag) f[o.flag] = true;
+        for (const r of o.r) yield { type: "say", who: r.w ?? null, name: r.w ? who(r.w) : "", text: String(r.t).replace("{n}", st.name), view: { bg, show: r.w ? [r.w] : [s.who] } };
+      } else yield { type: "say", who: L.w ?? null, name: L.w ? who(L.w) : "", text: String(L.t).replace("{n}", st.name), view: { bg, show: L.w ? [L.w] : [s.who] } };
+    }
+    f.main = i + 1; f.mainDay = st.day;
+    yield { type: "note", text: `📖 ${s.end}`, view: { bg, show: [s.who] } };
+  }
+  function* mainFinale(ctx) {
+    const { st, api } = ctx, f = (st.flags ??= {}), crew = CORE.filter((id) => ctx.deps.characters().includes(id));
+    const avgM = crew.reduce((a, id) => a + moodOf(st, id), 0) / (crew.length || 1), avgT = crew.reduce((a, id) => a + api.trust(id), 0) / (crew.length || 1), ups = Object.values(f.up ?? {}).reduce((a, b) => a + b, 0);
+    const score = avgM * 0.5 + avgT * 0.5 + ups * 4 + (f.theme_elegante || f.theme_fuego ? 6 : 0), ok = score >= 55;
+    const say = (w, text) => ({ type: "say", who: w, name: w ? (w === "valdes" ? "Sr. Valdés" : api.displayName(w)) : "", text, view: { bg: "escenario", show: crew } });
+    yield say(null, "Es la noche del show de rescate. El local está lleno hasta la puerta. Se apagan las luces y suena la primera nota.");
+    for (const id of crew) yield say(id, { canela: "Vamos, equipo. Esto es por todas.", miel: "Estoy temblando... pero lo voy a hacer.", violeta: "Hagámoslo bien. No hay segundas oportunidades.", fresa: "Que nadie se atreva a bajar la guardia." }[id] ?? "¡Vamos!");
+    yield say(null, f.theme_fuego ? "El escenario arde entre luces rojas y pasos atrevidos. El público grita." : "El escenario brilla con luces suaves y un ambiente elegante. El público aplaude de pie.");
+    if (ok) {
+      yield say(null, "Al terminar, el aplauso no se detiene. En la puerta, Ferreyra lo ha visto todo con los brazos cruzados. Se acerca despacio y asiente.");
+      yield say("valdes", "El club se queda. Lo lograron. Gracias, de corazón, a todos.");
+      st.money += 500; for (const id of crew) { addMood(st, id, 15); bump(st, id, 2, 1); }
+      yield { type: "note", text: "🏆 ¡Club salvado! +500 💰", view: { bg: "escenario", show: crew } };
+    } else {
+      yield say(null, "Salió bien, pero faltó algo. Ferreyra no quedó convencido, aunque da un plazo extra a regañadientes.");
+      yield say("valdes", "No fue perfecto, pero ganamos tiempo. Hay que seguir trabajando.");
+      st.money += 150; for (const id of crew) addMood(st, id, 5);
+      yield { type: "note", text: "Plazo extra conseguido. +150 💰", view: { bg: "escenario", show: crew } };
+    }
+    f.main = MAIN.length + 1; f.mainDay = st.day; f.mainOk = ok;
   }
 
   function* charMenu(id, ctx) {
@@ -3374,7 +3469,7 @@ const VN = (() => {
         nextArc: (5 - (st.day % 5)) % 5,
         wanting: [...present.core, ...present.guests].filter((id) => nextWant(ctx, id) >= 0),
         phoneUnread: (st.phone?.msgs ?? []).filter((m) => !m.read).length, guests: present.guests.length > 0, loc: st.loc ?? "barra", view: { bg: (ROOMS.find((x) => x.id === (st.loc ?? "barra")) ?? ROOMS[0]).bg, show: [...((st.loc ?? "barra") === "despacho" && valHere(st) ? ["valdes"] : []), ...[...present.core, ...present.guests].filter((id) => whereIs(st, id) === (st.loc ?? "barra"))] },
-        skill: st.skill ?? 0, lastDay: LAST_DAY,
+        skill: st.skill ?? 0, lastDay: LAST_DAY, story: storyInfo(st),
       };
       const act = String(choice ?? "rest");
       let used = 0; ctx.lastWho = null;
@@ -3398,6 +3493,8 @@ const VN = (() => {
         if (who) { const r = yield { type: "minigame", who, rel: relOf(st, who), view: { bg: "club", show: [] } }; if (r && r.played) { bump(st, who, r.dT, r.dL); used = 1; const win = Math.max(8, Math.min(60, 12 + Math.round((r.dT + r.dL) * 2))); st.money += win; if (CORE.includes(who)) addMood(st, who, 8); yield { type: "note", text: `🎮 Premio del salón: +${win} 💰${CORE.includes(who) ? " · +ánimo" : ""}`, view: view(ctx) }; } }
       } else if (act === "phone") { yield* phoneMenu(ctx);
       } else if (act === "cheat") { yield { type: "cheat", view: { bg: "club", show: [] } };
+      } else if (act === "main") {
+        if (storyInfo(st).ready) { yield* playMain(ctx); used = 1; }
       } else if (act.startsWith("char:")) {
         const id = act.slice(5);
         if (id === "valdes" && valHere(st)) { st.loc = "despacho"; yield* valdesMenu(ctx); }
@@ -5093,7 +5190,7 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
     layoutRoom(ids.map(displayName), (i) => pending?.resolve("char:" + ids[i]));
     const go = (v) => () => pending?.resolve(v);
     const A = (label, key, cls) => $("button", { textContent: label, className: cls ?? "", onclick: go(key) });
-    const acts = [A("🧹 Trabajar (+dinero)", "work"), A("📚 Ensayar", "practice"), A("😴 Descansar", "rest"), A("🛍 Tienda", "shop"), A("🎮 Salón de juegos", "arcade"), A("🛠 Trucos", "cheat")];
+    const acts = [...(e.story?.ready ? [A(`📖 ${e.story.label}`, "main", "hot")] : []), A("🧹 Trabajar (+dinero)", "work"), A("📚 Ensayar", "practice"), A("😴 Descansar", "rest"), A("🛍 Tienda", "shop"), A("🎮 Salón de juegos", "arcade"), A("🛠 Trucos", "cheat")];
     if (e.guests) acts.push(A("🥂 Invitadas de hoy", "guests"));
     if (e.expedicion) acts.push(A(`🧭 ${e.expedicion.label}`, "expedicion"));
     for (const c of e.chapters) acts.push(A(`⭐ ${displayName(c.who)}: ${c.label}`, `chapter:${c.id}`, "hot"));
@@ -5101,9 +5198,9 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
     const dots = $("div", { className: "hb-ap", textContent: "⚡".repeat(e.ap) + "·".repeat(Math.max(0, e.apMax - e.ap)) });
     const bar = $("div", { className: "vn-hubbar" }, [
       $("button", { textContent: "🗺", title: "Mapa", onclick: go("map") }),
-      $("button", { textContent: "⚙", title: "Acciones", onclick: () => panel.classList.toggle("open") }),
+      $("button", { textContent: e.story?.ready ? "📖" : "⚙", className: e.story?.ready ? "alert" : "", title: "Acciones", onclick: () => panel.classList.toggle("open") }),
     ]);
-    const panel = $("div", { className: "vn-hubacts" }, [$("div", { className: "hb-t", textContent: `${e.header} · ${e.ap}/${e.apMax} turnos` }), $("div", { className: "hb-g" }, acts)]);
+    const panel = $("div", { className: "vn-hubacts" }, [$("div", { className: "hb-t", textContent: `${e.header} · ${e.ap}/${e.apMax} turnos${e.story?.hint ? ` · 📖 ${e.story.hint}` : ""}` }), $("div", { className: "hb-g" }, acts)]);
     const wrap = $("div", { className: "vn-hub2" }, [bar, panel, dots]);
     root.append(wrap);
     const r = await wait; wrap.remove(); root.classList.remove("room-mode"); box.hidden = false; atHub = false;
