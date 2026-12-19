@@ -2437,7 +2437,7 @@ const VN = (() => {
     const h = hashId(id) + day * 7 + slot * 13, rooms = SLOT_ROOMS[slot];
     return rooms[h % rooms.length];
   }
-  const whereIs = (st, id) => whereAt(st.day, st.slot, id);
+  const whereIs = (st, id) => { const s = st.flags?.sched?.[id]; return s && s !== "libre" ? s : whereAt(st.day, st.slot, id); };
 
   function newState(name = "Alex") {
     return {
@@ -2735,6 +2735,12 @@ const VN = (() => {
   }
   const presentCharacters = (ctx) => presentAt(ctx.deps, ctx.st.day, ctx.st.slot);
 
+  const moodOf = (st, id) => (st.flags?.mood ?? {})[id] ?? 60;
+  const addMood = (st, id, d) => { st.flags ??= {}; st.flags.mood ??= {}; st.flags.mood[id] = clamp(moodOf(st, id) + d); };
+  const moodIcon = (v) => (v >= 75 ? "😄" : v >= 50 ? "🙂" : v >= 30 ? "😐" : "😠");
+  const ROOM_NAMES = { barra: "🍸 Barra", escenario: "🎤 Escenario", camerinos: "💄 Descanso", terraza: "🌃 Terraza", libre: "🆓 Libre" };
+  const UP_COST = [200, 450, 800];
+
   function endOfSlot(ctx) {
     const { st } = ctx;
     st.ap = AP;
@@ -2742,6 +2748,16 @@ const VN = (() => {
     st.slot = 0;
     st.day += 1;
     st.money += ctx.story.salary;
+    { // turnos asignados, ánimo y mejoras del local
+      const f = (st.flags ??= {}), sched = f.sched ?? {}, up = f.up ?? {}; let pay = 0;
+      for (const id of CORE) {
+        const room = sched[id] && sched[id] !== "libre" ? sched[id] : null;
+        if (room) { const mult = (1 + 0.3 * (up[room] ?? 0)) * (0.6 + (moodOf(st, id) / 100) * 0.8); pay += Math.round(({ barra: 18, escenario: 30, camerinos: 0, terraza: 22 }[room] ?? 0) * mult); addMood(st, id, { barra: -3, escenario: -6, camerinos: 8, terraza: 2 }[room] ?? 0); } else addMood(st, id, 4);
+        if (!f.talkedDay?.[id]) addMood(st, id, -3);
+      }
+      const passive = Object.values(up).reduce((a, b) => a + b * 12, 0);
+      st.money += pay + passive; f.talkedDay = {}; f.dayReport = { pay, passive };
+    }
     if (st.day % 3 === 0) for (const id of Object.keys(st.rel)) bump(st, id, 0, -1); // la lujuria se enfría despacio
     phoneTick(ctx);
     return true;
@@ -2883,7 +2899,7 @@ const VN = (() => {
       if (chapter) opts.push({ k: "chapter", t: `⭐ ${chapter.label}` });
       if (st.slot === NIGHT && gate.unlocked) opts.push({ k: "night", t: "🌙 Pasar la noche" });
       opts.push({ k: "back", t: "← Volver" });
-      const idx = yield { type: "choice", prompt: `${api.displayName(id)} · confianza ${api.trust(id)} / lujuria ${api.lust(id)}`, options: opts.map((o) => ({ t: o.t })), scene: id, view: { bg: ctx.bg, show: [id] } };
+      const idx = yield { type: "choice", prompt: `${api.displayName(id)} · confianza ${api.trust(id)} / lujuria ${api.lust(id)} · ánimo ${moodIcon(moodOf(st, id))} ${moodOf(st, id)}`, options: opts.map((o) => ({ t: o.t })), scene: id, view: { bg: ctx.bg, show: [id] } };
       const k = opts[Math.max(0, Math.min(opts.length - 1, Number(idx) || 0))].k;
       if (k === "back") return 0;
       if (k === "talk") { if (yield* talkTo(id, ctx)) return 1; }
@@ -2901,14 +2917,17 @@ const VN = (() => {
   const valHere = (st) => st.slot < NIGHT;
   const VAL_REQ = ["cafe", "vino", "tarta"];
   function* valSay(ctx, text) { yield { type: "say", who: "valdes", name: "Sr. Valdés", text, view: { bg: "despacho", show: ["valdes"] } }; }
+  const BASIC = { view: { bg: "club", show: [] } };
+  function* sayN(text, bg = "club", show = []) { yield { type: "say", who: null, name: "", text, view: { bg, show } }; }
   function* valdesMenu(ctx) {
-    const { st, api, deps } = ctx, f = st.flags;
+    const { st, api, deps } = ctx, f = (st.flags ??= {});
     ctx.bg = "despacho"; f.vd_fav = f.vd_fav ?? 0;
     const greet = ["Buenos días, {n}. El café del club es un insulto, pero aquí estamos.", "Pasa, {n}. Tengo diez minutos antes de la próxima factura.", "{n}, justo a tiempo. Dime qué necesitas antes de que anochezca."][st.slot] ?? "Dime.";
     yield* valSay(ctx, greet.replace("{n}", st.name));
     for (;;) {
-      const req = f.vd_reqDay === st.day ? f.vd_req : null, item = req ? GIFTS.find((g) => g.id === req) : null;
-      const opts = [{ t: "📊 ¿Cómo va el club?" }, { t: "💡 ¿Qué me recomiendas?" }, { t: item ? ((st.inv[item.id] ?? 0) > 0 ? `🧾 Entregarle: ${item.name}` : `🧾 Su encargo: ${item.name}`) : "🧾 ¿Necesitas algo?" }, { t: "← Despedirme" }];
+      const req = f.vd_reqDay === st.day ? f.vd_req : null, isRec = typeof req === "string" && req.startsWith("recado:"), item = req && !isRec ? GIFTS.find((g) => g.id === req) : null;
+      const favLabel = isRec ? (f.vd_recadoOk ? "🧾 Informar del recado" : `🧾 Su recado: ${api.displayName(req.slice(7))}`) : item ? ((st.inv[item.id] ?? 0) > 0 ? `🧾 Entregarle: ${item.name}` : `🧾 Su encargo: ${item.name}`) : "🧾 ¿Necesitas algo?";
+      const opts = [{ t: "📊 ¿Cómo va el club?" }, { t: "💡 ¿Qué me recomiendas?" }, { t: favLabel }, { t: "📋 Turnos del equipo" }, { t: "🏗 Mejorar el local" }, { t: "← Despedirme" }];
       const idx = yield { type: "choice", prompt: `Sr. Valdés · favores hechos: ${f.vd_fav}`, options: opts, view: { bg: "despacho", show: ["valdes"] } };
       if (idx === 0) {
         const core = CORE.filter((id) => deps.characters().includes(id)), rows = core.map((id) => ({ id, ...relOf(st, id) }));
@@ -2917,6 +2936,10 @@ const VN = (() => {
         const tone = avg < 15 ? "Recién estamos empezando: casi nadie confía en ti todavía." : avg < 40 ? "Se nota progreso. El equipo empieza a mirarte distinto." : "El club respira. Tienes al equipo de tu lado.";
         yield* valSay(ctx, `Día ${st.day} de ${LAST_DAY}. En caja hay ${st.money} 💰. ${tone}`);
         if (best) yield* valSay(ctx, `La que más confía en ti es ${api.displayName(best.id)} (${best.trust})${worst && worst.id !== best.id ? `; la que menos, ${api.displayName(worst.id)} (${worst.trust})` : ""}. Confianza media: ${avg}.`);
+        const moods = core.map((id) => `${api.displayName(id)} ${moodIcon(moodOf(st, id))}${moodOf(st, id)}`).join(" · ");
+        yield* valSay(ctx, `Ánimo del equipo: ${moods}.`);
+        const dr = f.dayReport; if (dr) yield* valSay(ctx, `Ayer los turnos dejaron ${dr.pay} 💰 y el local rindió ${dr.passive} 💰 por las mejoras.`);
+        const low = core.filter((id) => moodOf(st, id) < 35); if (low.length) yield* valSay(ctx, `Ojo: ${low.map(api.displayName).join(" y ")} anda${low.length > 1 ? "n" : ""} de mal humor. Un descanso o un regalo ayudaría.`);
         if (st.money < 60) yield* valSay(ctx, "Y la caja está floja. Un turno de trabajo no te vendría mal.");
       } else if (idx === 1) {
         const g = guide(ctx), tips = (g.goals ?? []).slice(0, 3);
@@ -2924,27 +2947,103 @@ const VN = (() => {
         yield* valSay(ctx, "Si yo estuviera en tu lugar, haría esto:");
         for (const t of tips) yield* valSay(ctx, t);
         if (top && top.trust > 0) yield* valSay(ctx, `Apuesta por ${top.name}: ya hay camino con ella (confianza ${top.trust}, lujuria ${top.lust}). Y no descuides a ${low.name} (confianza ${low.trust}).`);
+        const tired = CORE.find((id) => moodOf(st, id) < 40 && (f.sched?.[id] === "escenario")); if (tired) yield* valSay(ctx, `${api.displayName(tired)} está agotada en el escenario. Cámbiala de turno o rinde menos.`);
         if (st.ap > 0 && st.slot < NIGHT) yield* valSay(ctx, `Todavía te quedan ${st.ap} turno${st.ap === 1 ? "" : "s"} hoy. No los regales.`);
       } else if (idx === 2) {
         if (f.vd_doneDay === st.day) { yield* valSay(ctx, "Por hoy estoy servido. Vuelve mañana, si quieres hacerte el útil."); continue; }
-        if (!item) {
+        const finish = function* (pay, text) { f.vd_fav++; f.vd_doneDay = st.day; f.vd_req = null; st.money += pay; yield* valSay(ctx, text); const bonus = { 3: 100, 6: 250, 10: 500 }[f.vd_fav]; if (bonus) { st.money += bonus; yield* valSay(ctx, `Llevas ${f.vd_fav} favores. Ya eres de confianza: ${bonus} 💰 extra de la caja chica.`); } yield { type: "note", text: `+${pay + (bonus ?? 0)} 💰 de Valdés`, view: { bg: "despacho", show: ["valdes"] } }; };
+        if (!req) {
+          const k = st.day % 5;
+          if (k === 2) { const to = CORE[st.day % CORE.length]; f.vd_req = `recado:${to}`; f.vd_reqDay = st.day; f.vd_recadoOk = false; yield* valSay(ctx, `Pasa a ver a ${api.displayName(to)} y dile de mi parte que la quiero puntual y con buena cara esta semana. Luego vuelve y me cuentas.`); continue; }
+          if (k === 4) {
+            yield* valSay(ctx, "Un proveedor me ofrece una partida de botellas de saldo. Entrada: 40 💰. O sale redondo o sale mal. ¿Entras?");
+            const j = yield { type: "choice", prompt: "Negocio del proveedor", options: [{ t: "💸 Poner 40 💰" }, { t: "Pasar" }], view: { bg: "despacho", show: ["valdes"] } };
+            if (j === 0) {
+              if (st.money < 40) { yield* valSay(ctx, "No tienes ni para eso. Vuelve cuando haya caja."); continue; }
+              st.money -= 40;
+              if (rng(st) < 0.65) yield* finish(150, "Salió redondo. Vendimos todo en una noche. Toma tu parte: 150 💰."); else { f.vd_fav++; f.vd_doneDay = st.day; yield* valSay(ctx, "La partida estaba picada. Perdimos la entrada. Mala suerte, ya vendrá otra."); }
+            }
+            continue;
+          }
           const id = VAL_REQ[st.day % VAL_REQ.length], it = GIFTS.find((g) => g.id === id), shop = OUT_SHOPS.find((s) => s.id === it.shop);
           f.vd_req = id; f.vd_reqDay = st.day;
           yield* valSay(ctx, `Hazme un favor: tráeme ${it.name.toLowerCase()}. Lo venden en ${shop?.name ?? "la calle"}, sales por el 🗺 mapa. Cuesta unos ${it.price} 💰 y te lo devuelvo con propina.`);
           continue;
         }
+        if (isRec) { if (!f.vd_recadoOk) { yield* valSay(ctx, `Todavía no hablaste con ${api.displayName(req.slice(7))}. Encuéntrala y dale mi recado.`); continue; } yield* finish(70, "Perfecto. Así se hace. Toma 70 💰 por las molestias."); continue; }
         if ((st.inv[item.id] ?? 0) <= 0) { yield* valSay(ctx, `Aún no tienes ${item.name.toLowerCase()}. Sal a la calle, cómpralo y vuelve. No me hagas esperar.`); continue; }
-        st.inv[item.id]--; f.vd_fav++; f.vd_doneDay = st.day; f.vd_req = null;
-        const pay = Math.round(item.price * 2.5); st.money += pay;
-        yield* valSay(ctx, `Ah, justo lo que necesitaba. Toma ${pay} 💰, y no digas que el viejo no sabe agradecer.`);
-        const bonus = { 3: 100, 6: 250, 10: 500 }[f.vd_fav];
-        if (bonus) { st.money += bonus; yield* valSay(ctx, `Llevas ${f.vd_fav} favores. Ya eres de confianza: ${bonus} 💰 extra de la caja chica.`); }
-        yield { type: "note", text: `+${pay + (bonus ?? 0)} 💰 de Valdés`, view: { bg: "despacho", show: ["valdes"] } };
+        st.inv[item.id]--; const pay = Math.round(item.price * 2.5);
+        yield* finish(pay, `Ah, justo lo que necesitaba. Toma ${pay} 💰, y no digas que el viejo no sabe agradecer.`);
+      } else if (idx === 3) {
+        yield* valSay(ctx, "Los turnos mandan en un club. Dime a quién pongo dónde. Escenario paga más pero cansa; el descanso la recupera.");
+        for (;;) {
+          const core = CORE.filter((id) => deps.characters().includes(id));
+          const i = yield { type: "choice", prompt: "Turnos del equipo (rinden al terminar el día)", options: [...core.map((id) => ({ t: `${api.displayName(id)} — ${ROOM_NAMES[f.sched?.[id] ?? "libre"]} ${moodIcon(moodOf(st, id))}`, sub: `ánimo ${moodOf(st, id)}` })), { t: "← Listo" }], view: { bg: "despacho", show: ["valdes"] } };
+          if (i >= core.length) break;
+          const id = core[i], keys = ["barra", "escenario", "camerinos", "terraza", "libre"];
+          const j = yield { type: "choice", prompt: `¿Dónde pongo a ${api.displayName(id)}?`, options: [...keys.map((k) => ({ t: ROOM_NAMES[k], sub: { barra: "paga 18 · cansa poco", escenario: "paga 30 · cansa", camerinos: "no paga · recupera ánimo", terraza: "paga 22", libre: "ella decide · +ánimo" }[k] })), { t: "← Atrás" }], view: { bg: "despacho", show: ["valdes"] } };
+          if (j < keys.length) { (f.sched ??= {})[id] = keys[j]; }
+        }
+      } else if (idx === 4) {
+        for (;;) {
+          const rooms = ["barra", "escenario", "camerinos", "terraza"], up = (f.up ??= {});
+          const i = yield { type: "choice", prompt: `Mejorar el local · caja ${st.money} 💰`, options: [...rooms.map((r) => ({ t: `${ROOM_NAMES[r].replace("Descanso", "Camerinos")} — nivel ${up[r] ?? 0}/3`, sub: (up[r] ?? 0) >= 3 ? "al máximo" : `sube ${UP_COST[up[r] ?? 0]} 💰 · +30% a los turnos · +12 💰 por día` })), { t: "← Listo" }], view: { bg: "despacho", show: ["valdes"] } };
+          if (i >= rooms.length) break;
+          const r = rooms[i], lv = up[r] ?? 0;
+          if (lv >= 3) { yield* valSay(ctx, "Esa sala ya no se puede mejorar más."); continue; }
+          if (st.money < UP_COST[lv]) { yield* valSay(ctx, `Faltan ${UP_COST[lv] - st.money} 💰. El dinero primero, la decoración después.`); continue; }
+          st.money -= UP_COST[lv]; up[r] = lv + 1;
+          yield* valSay(ctx, `Hecho. ${ROOM_NAMES[r].replace("Descanso", "Camerinos")} sube al nivel ${lv + 1}. Los clientes lo notarán.`);
+        }
       } else return 0;
     }
   }
 
-  const charMenu = (id, ctx) => (id === "valdes" ? valdesMenu(ctx) : CORE.includes(id) ? coreMenu(id, ctx) : guestMenu(id, ctx));
+  // Eventos del día: un imprevisto por mañana, con dos salidas.
+  function* dailyEvent(ctx) {
+    const { st, api } = ctx, f = (st.flags ??= {});
+    const dr = f.dayReport; if (dr && (dr.pay || dr.passive)) { yield { type: "note", text: `Ayer: +${dr.pay + dr.passive} 💰 (turnos ${dr.pay}, local ${dr.passive})`, view: view(ctx) }; f.dayReport = null; }
+    if (st.day < 2) return;
+    const girl = CORE[Math.floor(rng(st) * CORE.length)], gn = api.displayName(girl);
+    const table = [
+      { p: "🔍 Inspección sorpresa en la puerta.", a: ["Pagar la multa (−60 💰)", function* () { st.money -= 60; yield* sayN("Pagas y se van sin más problemas."); }], b: ["Mostrar los papeles", function* () { if (rng(st) < 0.6) yield* sayN("Todo está en regla. Se van con las manos vacías."); else { st.money -= 120; yield* sayN("Faltaba un sello. Multa de 120 💰."); } }] },
+      { p: "😠 Un cliente se pone pesado en la barra.", a: ["Echarlo (−20 💰)", function* () { st.money -= 20; CORE.forEach((id) => addMood(st, id, 3)); yield* sayN("Lo sacas con firmeza. El equipo lo agradece."); }], b: ["Calmarlo con palabras", function* () { if (rng(st) < 0.5) { st.money += 40; yield* sayN("Se calma y deja una buena propina: +40 💰."); } else { addMood(st, girl, -10); yield* sayN(`No funcionó y ${gn} se llevó el mal rato.`); } }] },
+      { p: "💡 Se corta la luz en medio del turno.", a: ["Velas y ambiente tenue", function* () { st.money += 25; CORE.forEach((id) => addMood(st, id, 3)); yield* sayN("A la gente le encanta el ambiente: +25 💰."); }], b: ["Llamar al electricista (−50 💰)", function* () { st.money -= 50; yield* sayN("Vuelve la luz en una hora. Gastas, pero todo sigue normal."); }] },
+      { p: "🎩 Entra un crítico gastronómico anónimo.", a: ["Reservarle la mejor mesa", function* () { st.money += 80; yield* sayN("Sale encantado y escribe algo bueno: +80 💰."); }], b: ["Tratarlo como a cualquiera", function* () { yield* sayN("Se va sin decir nada. Quién sabe."); }] },
+      { p: `⏰ ${gn} llega tarde y sin ganas.`, a: ["Regañarla", function* () { addMood(st, girl, -10); bump(st, girl, -1, 0); yield* sayN(`${gn} traga saliva y se pone a trabajar.`); }], b: ["Disimular (−15 💰)", function* () { st.money -= 15; addMood(st, girl, 5); bump(st, girl, 1, 0); yield* sayN(`${gn} te lo agradece con una sonrisa cansada.`); }] },
+      { p: "💶 Un cliente habitual deja una propina enorme.", a: ["Guardarla en la caja", function* () { st.money += 45; yield* sayN("+45 💰 para el club."); }], b: ["Repartirla entre el equipo", function* () { CORE.forEach((id) => addMood(st, id, 6)); yield* sayN("El equipo lo aprecia. +ánimo para todas."); }] },
+      { p: "🎉 Una empresa quiere reservar una fiesta privada.", a: ["Aceptar (+90 💰)", function* () { st.money += 90; CORE.forEach((id) => addMood(st, id, -5)); yield* sayN("Buena plata, pero el equipo termina agotado."); }], b: ["Rechazar", function* () { CORE.forEach((id) => addMood(st, id, 2)); yield* sayN("Prefieres cuidar el ambiente del club."); }] },
+    ];
+    const ev = table[st.day % table.length];
+    const i = yield { type: "choice", prompt: `📅 Evento del día — ${ev.p}`, options: [{ t: ev.a[0] }, { t: ev.b[0] }], view: { bg: "club", show: [] } };
+    yield* (i === 0 ? ev.a[1] : ev.b[1])();
+    st.money = Math.max(0, st.money);
+  }
+
+  // Fiesta grupal: aniversario cada 25 días, todo el equipo en la terraza.
+  function* partyEvent(ctx) {
+    const { st, api } = ctx, crew = CORE.filter((id) => ctx.deps.characters().includes(id)), f = (st.flags ??= {});
+    const say = (who, name, text) => ({ type: "say", who, name, text, view: { bg: "terraza", show: crew } });
+    yield say(null, "", `🎉 Día ${st.day}. Valdés cierra el local un rato y sube a todo el equipo a la terraza. Hay luces, copas y música baja.`);
+    yield say("valdes", "Sr. Valdés", `Esto no lo hacía desde hace años. ${st.day} días y seguimos en pie. Hoy no se factura: se celebra.`);
+    const LINES = { canela: "Yo traje el postre. Que nadie lo toque antes del brindis.", miel: "¡Qué bonito se ve todo desde acá arriba!", violeta: "No esperaba esto. Está bien. Está muy bien.", fresa: "Si alguien vuelve a hablar de facturas, lo tiro de la terraza." };
+    for (const id of crew) yield say(id, api.displayName(id), LINES[id] ?? "¡Salud por el club!");
+    const i = yield { type: "choice", prompt: "Todos te miran. ¿Qué dices en el brindis?", options: [{ t: "🥂 Brindar por el equipo" }, { t: "💸 Repartir un bono (−120 💰)" }, { t: "😈 Brindar por las propinas" }], view: { bg: "terraza", show: crew } };
+    if (i === 0) { for (const id of crew) { addMood(st, id, 14); bump(st, id, 2, 0); } yield* sayN("Brindas por todos ellos y se nota que lo sienten. +confianza y +ánimo.", "terraza", crew); }
+    else if (i === 1 && st.money >= 120) { st.money -= 120; for (const id of crew) { addMood(st, id, 22); bump(st, id, 1, 0); } yield* sayN("El bono corre de mano en mano. Aplausos y gritos. −120 💰.", "terraza", crew); }
+    else { for (const id of crew) addMood(st, id, 8); st.money += 60; yield* sayN("Todos ríen. Entre brindis y bromas, caen +60 💰 en propinas.", "terraza", crew); }
+    yield say("valdes", "Sr. Valdés", "Buena noche. Cuídalas y el club se cuida solo. Ahora todos a descansar.");
+    f.parties = (f.parties ?? 0) + 1; yield { type: "note", text: `🎉 Fiesta de aniversario #${f.parties}`, view: { bg: "terraza", show: crew } };
+  }
+
+  function* charMenu(id, ctx) {
+    if (id === "valdes") return yield* valdesMenu(ctx);
+    const st = ctx.st, f = (st.flags ??= {}); f.talkedDay ??= {};
+    if (CORE.includes(id) && f.vd_req === `recado:${id}` && f.vd_reqDay === st.day) f.vd_recadoOk = true;
+    const used = yield* (CORE.includes(id) ? coreMenu(id, ctx) : guestMenu(id, ctx));
+    if (CORE.includes(id) && used > 0) { f.talkedDay[id] = 1; addMood(st, id, 5); }
+    return used;
+  }
 
   // Salir del club: tiendas de fuera. Salir cuesta un turno; comprar dentro de la calle es gratis.
   function* outside(ctx) {
@@ -3224,6 +3323,8 @@ const VN = (() => {
         if (r) { ctx.w = presentCharacters(ctx).guests[0] ?? null; yield* playScene(r.scene, ctx); if (st.ending) return; }
       }
       if (st.ap === AP) { yield* pendingDate(ctx); if (st.ending) return; }
+      if (st.ap === AP && st.slot === 0 && st.flags.evDay !== st.day) { st.flags.evDay = st.day; yield* dailyEvent(ctx); if (st.ending) return; }
+      if (st.ap === AP && st.slot === NIGHT && st.day % 25 === 0 && !st.done[`party_${st.day}`]) { st.done[`party_${st.day}`] = true; yield* partyEvent(ctx); if (st.ending) return; }
       const chapters = availableChapters(ctx);
       const present = presentCharacters(ctx);
       const choice = yield {
@@ -3255,7 +3356,7 @@ const VN = (() => {
         if (who) used = (yield* outing(who, ctx)) ? 1 : 0;
       } else if (act === "arcade") {
         const who = yield* pickPerson("¿Con quién juegas?", [...present.core, ...present.guests], ctx);
-        if (who) { const r = yield { type: "minigame", who, rel: relOf(st, who), view: { bg: "club", show: [] } }; if (r && r.played) { bump(st, who, r.dT, r.dL); used = 1; } }
+        if (who) { const r = yield { type: "minigame", who, rel: relOf(st, who), view: { bg: "club", show: [] } }; if (r && r.played) { bump(st, who, r.dT, r.dL); used = 1; const win = Math.max(8, Math.min(60, 12 + Math.round((r.dT + r.dL) * 2))); st.money += win; if (CORE.includes(who)) addMood(st, who, 8); yield { type: "note", text: `🎮 Premio del salón: +${win} 💰${CORE.includes(who) ? " · +ánimo" : ""}`, view: view(ctx) }; } }
       } else if (act === "phone") { yield* phoneMenu(ctx);
       } else if (act === "cheat") { yield { type: "cheat", view: { bg: "club", show: [] } };
       } else if (act.startsWith("char:")) {
