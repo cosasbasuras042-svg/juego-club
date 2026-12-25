@@ -391,6 +391,8 @@ const TAGS = {
   coqueteo: "Coqueteo", cercania: "Cercanía física", alarde: "Alardear", critica: "Críticas",
   toque: "Contacto íntimo",
   baile: "Bailar", romance: "Romanticismo", naturaleza: "Naturaleza", terror: "Terror", deporte: "Deporte", arte: "Arte y museos",
+  azotes: "Azotes suaves", dominacion: "Dominación ligera", striptease: "Striptease y baile erótico", ducha: "Ducha o bañera juntos", riesgo: "Sexo en sitios arriesgados", sexting: "Mensajes y videollamadas íntimas", mimos: "Mimos después del sexo",
+  fin_pechos: "Que se corran en sus pechos", fin_espalda: "Que se corran en su espalda", fin_boca: "Que se corran en su boca", fin_cara: "Que se corran en su cara", fin_dentro: "Que se corran dentro",
   besos: "Besos apasionados", pechos: "Que le toquen y besen los pechos", manos: "Caricias con la mano", oral: "Sexo oral", culo: "Que le coman el culo",
 };
 // Esto no le gusta a nadie, sea cual sea su perfil: insistir tras un "no" y despreciarla.
@@ -532,6 +534,21 @@ const NO_STEPS = new Set(["amatista"]);
   const hid = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
   for (const id of Object.keys(PROFILES)) {
     const pr = PROFILES[id], b = BASE[PERS[id] ?? "dulce"], h = hid(id);
+    const L = b.L.filter((_, i) => i !== h % b.L.length);
+    const D = b.D.filter((_, i) => !(h % 3 === 0 && i === h % b.D.length));
+    for (const t of L) if (TAGS[t] && !pr.likes.includes(t) && !pr.dislikes.includes(t) && !D.includes(t)) pr.likes.push(t);
+    for (const t of D) if (TAGS[t] && !pr.likes.includes(t) && !pr.dislikes.includes(t)) pr.dislikes.push(t);
+  }
+  const B2 = {
+    timida:    { L: ["ducha", "mimos", "sexting", "fin_espalda"], D: ["azotes", "riesgo", "fin_cara"] },
+    dulce:     { L: ["ducha", "mimos", "sexting", "fin_pechos"], D: ["azotes", "dominacion", "fin_cara"] },
+    picara:    { L: ["striptease", "riesgo", "azotes", "sexting", "fin_boca"], D: ["fin_dentro"] },
+    dominante: { L: ["dominacion", "azotes", "riesgo", "fin_cara"], D: ["mimos"] },
+    elegante:  { L: ["ducha", "mimos", "sexting", "striptease"], D: ["azotes", "riesgo", "fin_cara"] },
+    ruda:      { L: ["riesgo", "azotes", "fin_espalda", "sexting"], D: ["mimos", "striptease"] },
+  };
+  for (const id of Object.keys(PROFILES)) {
+    const pr = PROFILES[id], b = B2[PERS[id] ?? "dulce"], h = hid(id + "2");
     const L = b.L.filter((_, i) => i !== h % b.L.length);
     const D = b.D.filter((_, i) => !(h % 3 === 0 && i === h % b.D.length));
     for (const t of L) if (TAGS[t] && !pr.likes.includes(t) && !pr.dislikes.includes(t) && !D.includes(t)) pr.likes.push(t);
@@ -2616,6 +2633,10 @@ const VN = (() => {
       const idx = yield { type: "choice", prompt: c.prompt ? fill(st, c.prompt) : "", options: options.map((o) => ({ t: fill(st, o.t) })), view: view(ctx) };
       const chosen = options[Math.max(0, Math.min(options.length - 1, Number(idx) || 0))];
       if (chosen?.do) yield* runCmds(chosen.do, ctx);
+    } else if (c.reveal) {
+      const who = W(c.who ?? "$w"), prof = api.profile(who), known = (st.known[who] ??= { likes: [], dislikes: [] });
+      const pool = prof.likes.filter((t) => TAGS[t] && !known.likes.includes(t));
+      if (pool.length) { const t = pool[Math.floor(rng(st) * pool.length)]; known.likes.push(t); yield { type: "note", text: `📖 Te lo susurra entre mimos y queda anotado en el libro: le gusta «${TAGS[t]}»`, view: view(ctx) }; }
     } else if (c.voz) {
       // línea propia según la personalidad de la chica (story.voz decide por arquetipo y apodo)
       const who = W(c.who ?? "$w"), alt = Boolean(who && who === ctx.w2 && ctx.w && story.persOf && story.persOf(ctx.w) === story.persOf(who));
@@ -2969,32 +2990,42 @@ const VN = (() => {
     return true;
   }
 
+  const STEP_CATS = [{ k: "caricias", label: "💞 Caricias y pasos" }, { k: "juego", label: "🔥 Juegos y fantasías" }, { k: "despues", label: "🌙 Después del sexo" }];
   function* stepsMenu(id, ctx) {
     const { st, api, story } = ctx;
     st.cool ??= {};
-    let did = 0;
-    for (let tries = 0; tries < 24 && did < 3; tries++) {
-      const r = { t: api.trust(id), l: api.lust(id) };
+    let did = 0, cat = null;
+    for (let tries = 0; tries < 40; tries++) {
       const known = (st.known[id] ??= { likes: [], dislikes: [] });
-      const rows = story.steps.map((o) => {
+      if (!cat) {
+        const ci = yield { type: "choice", prompt: `Ir más lejos con ${api.displayName(id)}`, options: STEP_CATS.map((x) => ({ t: x.label })).concat([{ t: "← Parar aquí" }]), view: { bg: ctx.bg, show: [id] } };
+        if (ci >= STEP_CATS.length) break;
+        cat = STEP_CATS[ci].k; continue;
+      }
+      const r = { t: api.trust(id), l: api.lust(id) };
+      const today = Object.keys(st.cool).some((k) => k.startsWith(`${id}:s_`) && st.cool[k] === st.day);
+      const rows = story.steps.filter((o) => (o.cat ?? "caricias") === cat).map((o) => {
         const cool = st.day - (st.cool[`${id}:s_${o.k}`] ?? -99) < 1;
         let label = o.label, ok = true, why = "";
         if (known.dislikes.includes(o.tag)) { label = `🚫 ${o.label} (no le gusta)`; ok = false; why = "No le gusta eso, y lo respetas."; }
+        else if (o.need === "recent" && !today) { label = `🔒 ${o.label} (primero tiene que pasar algo)`; ok = false; why = "Primero tiene que haber pasado algo entre vosotros."; }
         else if (r.t < o.trust || r.l < o.lust) { label = `🔒 ${o.label} (confianza ${o.trust} / lujuria ${o.lust})`; ok = false; why = "Todavía no hay tanta confianza y deseo."; }
+        else if (o.cat !== "despues" && did >= 3) { label = `⏳ ${o.label} (por hoy basta)`; ok = false; why = "Por hoy ya fue bastante… ahora quedaos abrazados."; }
         else if (cool) { label = `⏳ ${o.label} (otro día)`; ok = false; why = "Por hoy ya fue suficiente de eso."; }
         else if (known.likes.includes(o.tag)) label = `❤ ${o.label}`;
         return { o, label, ok, why };
       });
-      const idx = yield { type: "choice", prompt: did ? `${api.displayName(id)} sigue pegada a ti… (${did}/3)` : `Ir más lejos con ${api.displayName(id)}`, options: rows.map((x) => ({ t: x.label })).concat([{ t: "← Parar aquí" }]), view: { bg: ctx.bg, show: [id] } };
-      if (idx >= rows.length) break;
+      const idx = yield { type: "choice", prompt: `${STEP_CATS.find((x) => x.k === cat).label} · ${api.displayName(id)}${did ? ` (${did}/3)` : ""}`, options: rows.map((x) => ({ t: x.label })).concat([{ t: "← Otro tipo" }, { t: "← Parar aquí" }]), view: { bg: ctx.bg, show: [id] } };
+      if (idx > rows.length) break;
+      if (idx === rows.length) { cat = null; continue; }
       const row = rows[idx];
       if (!row.ok) { yield { type: "note", text: row.why, view: view(ctx) }; continue; }
       st.cool[`${id}:s_${row.o.k}`] = st.day;
       ctx.w = id;
       yield* runCmds(row.o.scene, ctx);
-      did++;
+      if (row.o.cat !== "despues") did++;
     }
-    return did > 0;
+    return did > 0 || st.cool[`${id}:s_mimos`] === st.day;
   }
 
   function* spendNight(id, ctx) {
@@ -5152,6 +5183,237 @@ const VN_STORY = (() => {
     ruda: { dance: ["Toma. No te acostumbres.", "Es lo único que vas a tener hoy 😒"], night: ["Joder, no sé por qué hago esto… toma.", "Borra esa cara de bobo y mira la foto."], no: ["Ni de coña… todavía no.", "Primero me caes mejor, luego hablamos."] },
   };
   for (const [a, f] of Object.entries(FOTO)) VOZ[a].foto = f;
+  const VOZ2 = {
+ "timida": {
+  "azotes": {
+   "go": "Ay… suave, por favor… ¡ah!… pero no pares del todo.",
+   "fin": "Me arde… y me gusta… no sé qué me pasa contigo."
+  },
+  "dom": {
+   "go": "Dime qué hago… me gusta que me guíes…",
+   "fin": "Lo hice bien, ¿verdad? Dime que sí…"
+  },
+  "strip": {
+   "go": "No mires tanto… me da vergüenza… pero voy…",
+   "fin": "Ya está… estoy toda tuya, aunque me tiemblen las piernas."
+  },
+  "baile": {
+   "go": "Nunca lo hice… sígueme el ritmo, {pet}…",
+   "fin": "Uf… no sé de dónde saqué el valor."
+  },
+  "ducha": {
+   "go": "El agua está calentita… ven, abrázame…",
+   "fin": "Contigo me siento segura hasta desnuda y mojada."
+  },
+  "riesgo": {
+   "go": "¿Y si nos ven…? Ay… pero me tiemblan las rodillas de ganas…",
+   "fin": "Qué locura… nunca pensé que lo haría aquí."
+  },
+  "sexting": {
+   "go": "Vale… te mando algo… no lo enseñes a nadie, ¿sí?",
+   "fin": "Mira… esto es lo que me haces… ¿te gusta?"
+  },
+  "mimos": {
+   "go": "Quédate así… un ratito más…",
+   "fin": "Gracias por cuidarme… lo necesitaba."
+  },
+  "final": {
+   "go": "Dime dónde… lo que tú quieras, {pet}…",
+   "fin": "Me encanta sentirte así… tan cálido…"
+  }
+ },
+ "dulce": {
+  "azotes": {
+   "go": "Ay… más suave, amor… ¡ah! Así está mejor…",
+   "fin": "Qué travieso… me quedó calentito."
+  },
+  "dom": {
+   "go": "Haz conmigo lo que quieras, {pet}… me fío de ti.",
+   "fin": "Qué bien me tratas… me siento tan tuya."
+  },
+  "strip": {
+   "go": "¿Te gusta cómo me quito esto…? Mírame despacito…",
+   "fin": "Toda para ti… no te pierdas nada."
+  },
+  "baile": {
+   "go": "Mírame solo a mí… me muevo para ti.",
+   "fin": "Te gustó… se nota… ven aquí."
+  },
+  "ducha": {
+   "go": "Deja que te enjabone… mmm, qué rico estás…",
+   "fin": "Qué bonito bañarse contigo… quedémonos más."
+  },
+  "riesgo": {
+   "go": "Ay, qué nervios… pero contigo me atrevo a todo…",
+   "fin": "Aún me tiemblan las piernas… ¡qué adrenalina!"
+  },
+  "sexting": {
+   "go": "Te escribí algo traviesillo… ¿lo lees solo, eh?",
+   "fin": "Imagínate esto en persona, {pet}… 💕"
+  },
+  "mimos": {
+   "go": "Ven, abrázame fuerte… estoy en las nubes.",
+   "fin": "Te quiero cerquita… duerme un ratito conmigo."
+  },
+  "final": {
+   "go": "Donde tú quieras… me encanta darte gusto.",
+   "fin": "Mmm, qué calentito… me encanta."
+  }
+ },
+ "picara": {
+  "azotes": {
+   "go": "¡Ay! Otra… ¿eso es todo lo que tienes? 😏",
+   "fin": "Me dejaste el culo rojo… y me encanta, bruto."
+  },
+  "dom": {
+   "go": "Uy, ¿quieres mandar? Vale, hoy te dejo… solo hoy.",
+   "fin": "Admito que lo haces bien… ¡pero que no se te suba!"
+  },
+  "strip": {
+   "go": "Siéntate que empiezo el show… prenda a prenda, ¿eh?",
+   "fin": "Y esto es todo lo que ves. ¿Aplausos?"
+  },
+  "baile": {
+   "go": "Quieto, que bailo yo… tú solo mira y suda.",
+   "fin": "¿Te gustó el baile? Tienes cara de sí."
+  },
+  "ducha": {
+   "go": "Pásame el jabón… y las manos, ¿eh? 😜",
+   "fin": "Estoy limpísima… y sucísima a la vez."
+  },
+  "riesgo": {
+   "go": "Shhh, que nos oyen… pero no pares, no pares…",
+   "fin": "¡Casi nos pillan! Qué subidón."
+  },
+  "sexting": {
+   "go": "Prepárate, te va a explotar el móvil 😈",
+   "fin": "¿Te quedaste sin palabras? Qué bien."
+  },
+  "mimos": {
+   "go": "Vale, vale, mimitos… pero no se lo cuentes a nadie.",
+   "fin": "Esto de abrazar también está bien."
+  },
+  "final": {
+   "go": "Elige sitio, {pet}… tengo mil cosas buenas para ti.",
+   "fin": "Jaja, ¡qué puntería! Me debes una limpieza."
+  }
+ },
+ "dominante": {
+  "azotes": {
+   "go": "Más fuerte. No te pedí que pares.",
+   "fin": "Bien. Ahora dame las gracias."
+  },
+  "dom": {
+   "go": "De rodillas. Y obedece, {pet}.",
+   "fin": "Buen trabajo. Te lo has ganado."
+  },
+  "strip": {
+   "go": "Siéntate. Mira. No toques. Eso es.",
+   "fin": "Se acabó el espectáculo. Ahora te toca a ti."
+  },
+  "baile": {
+   "go": "No te muevas. Esto es para mirar.",
+   "fin": "Ya me tienes donde querías. Ahora pórtate bien."
+  },
+  "ducha": {
+   "go": "Entra. Enjabóname. Con cuidado… ahí.",
+   "fin": "Bien. Un descanso. Luego sigo yo."
+  },
+  "riesgo": {
+   "go": "Que no se te caiga el pantalón… ni la compostura.",
+   "fin": "Eso ha sido una tontería… y deliciosa."
+  },
+  "sexting": {
+   "go": "Lee. Obedece. Sigue mis órdenes por mensaje.",
+   "fin": "Esta noche me lo demuestras en persona."
+  },
+  "mimos": {
+   "go": "Un rato. Solo un rato. Y no digas nada.",
+   "fin": "Bien… eres de los pocos que lo consiguen."
+  },
+  "final": {
+   "go": "Elige. Pero que sea rápido, {pet}.",
+   "fin": "Así. Muy bien. Lo has hecho bien."
+  }
+ },
+ "elegante": {
+  "azotes": {
+   "go": "Con medida… y un poco de elegancia, por favor.",
+   "fin": "Qué sorprendente… me ha gustado."
+  },
+  "dom": {
+   "go": "Confío en ti… guíame con firmeza, {pet}.",
+   "fin": "Un placer entregarme así."
+  },
+  "strip": {
+   "go": "Observa con atención… quiero que lo disfrutes.",
+   "fin": "Todo tuyo. Una pieza menos cada vez."
+  },
+  "baile": {
+   "go": "Una danza privada… solo para tus ojos.",
+   "fin": "Espero haber estado a la altura."
+  },
+  "ducha": {
+   "go": "Un baño largo, a dos… me parece perfecto.",
+   "fin": "Suave, tibio, íntimo… exquisito."
+  },
+  "riesgo": {
+   "go": "Qué atrevimiento… me gusta… pero cuidado, {pet}.",
+   "fin": "Una imprudencia deliciosa."
+  },
+  "sexting": {
+   "go": "Te escribo algo… con la mayor discreción.",
+   "fin": "Para tus ojos únicamente… ¿qué opinas?"
+  },
+  "mimos": {
+   "go": "Quedémonos así… conversemos, entre sábanas.",
+   "fin": "Esto también es parte del placer."
+  },
+  "final": {
+   "go": "Sorpréndeme, {pet}… confío en tu criterio.",
+   "fin": "Precioso. Un final a la altura."
+  }
+ },
+ "ruda": {
+  "azotes": {
+   "go": "Joder… más fuerte… no seas tímido.",
+   "fin": "Mierda… sí… esto sí que me gusta."
+  },
+  "dom": {
+   "go": "Vale… por una vez te dejo mandar. No te acostumbres.",
+   "fin": "Está bien… no estuvo mal obedecerte."
+  },
+  "strip": {
+   "go": "¿Qué miras? Cállate… me quito la ropa y ya.",
+   "fin": "Ya está. Ahora no me hables hasta que me beses."
+  },
+  "baile": {
+   "go": "No sé bailar… pero me muevo, ¿vale?",
+   "fin": "Joder… no fue tan mal. Ven aquí."
+  },
+  "ducha": {
+   "go": "El agua caliente… y tú… no está mal, nada mal.",
+   "fin": "Quédate un poco más… solo un poco."
+  },
+  "riesgo": {
+   "go": "Mierda… ¿y si pasa alguien? Da igual, sigue…",
+   "fin": "Casi nos pillan… me puso a mil."
+  },
+  "sexting": {
+   "go": "Te mando esto… y si lo enseñas, te mato.",
+   "fin": "No digas nada. Solo… dime que te gustó."
+  },
+  "mimos": {
+   "go": "Vale… abrázame. Pero no lo cuentes.",
+   "fin": "No me suelto… un rato más."
+  },
+  "final": {
+   "go": "Hazlo donde quieras. Pero que sea bueno.",
+   "fin": "Joder… eso fue intenso."
+  }
+ }
+};
+  for (const [a, extra] of Object.entries(VOZ2)) Object.assign(VOZ[a], extra);
   const persOf = (id) => (typeof PERS !== "undefined" && PERS[id]) || "dulce";
   const petOf = (id) => WANT[id]?.p ?? "{name}";
   const ALT_PERS = { timida: "dulce", dulce: "timida", picara: "ruda", dominante: "elegante", elegante: "dominante", ruda: "picara" };
@@ -5177,6 +5439,65 @@ const VN_STORY = (() => {
     { k: "cunni", label: "Comerle el coño hasta que se corra", tag: "oral", trust: 32, lust: 36, scene: stepScene("cunni", "oral", "La recuestas, le abres los muslos y le lames el sexo despacio, con la lengua en el clítoris y dos dedos dentro.", "$w se deshace en tu boca, con los muslos apretándote la cabeza, hasta que se corre.", [4, 12], [2, 8]) },
     { k: "culo", label: "Lamerle el culo hasta que se corra", tag: "culo", trust: 36, lust: 40, scene: stepScene("culo", "culo", "Le separas las nalgas y le lames el ano con la lengua, despacio y húmedo, mientras ella tiembla y se aferra a las sábanas.", "Sigues lamiéndola hasta que $w se corre gritando, con todo el cuerpo agitado.", [4, 12], [2, 8]) },
   ];
+
+
+  // ---- Juegos y fantasías y "después del sexo" (cada uno se pide y usa su gusto) ----
+  const hide = (txt) => N(txt);
+  const juego = (k, label, tag, trust, lust, intro, end, gy, gn, extra = []) => ({ k, label, tag, cat: "juego", trust, lust, scene: stepScene(k, tag, intro, end, gy, gn).map((c) => ({ ...c, yes: [...extra, ...c.yes], neutral: [...extra, ...c.neutral] })) });
+  steps.push(
+    juego("strip", "Striptease privado", "striptease", 14, 20,
+      "Pones música suave en el móvil. $w se coloca frente a ti y empieza a quitarse la ropa pieza a pieza, sin apartar los ojos de los tuyos.",
+      "Termina desnuda, contoneándose a un palmo de ti, con la piel brillante bajo la luz tenue.",
+      [3, 8], [2, 5], [{ video: "dance:$w" }]),
+    juego("baile", "Baile erótico (lap dance)", "striptease", 18, 24,
+      "Te sienta en el sofá. $w se sube a horcajadas, se contonea sobre ti con la música y te roza a propósito.",
+      "Te agarra la nuca, baja la cadera hasta que no aguantas más y te besa con hambre.",
+      [3, 9], [2, 6], [{ video: "dance:$w" }]),
+    juego("sexting", "Mensajes y videollamada íntima", "sexting", 12, 18,
+      "Te llega un mensaje suyo, luego otro con una foto sugerente. Antes de que contestes, te entra su videollamada.",
+      "Apoya la cámara entre las piernas y se toca mientras te mira y te dice lo que quiere que le hagas; no podéis dejar de miraros hasta que ella se corre ahogando un gemido.",
+      [3, 8], [2, 5]),
+    juego("ducha", "Ducha o bañera juntos", "ducha", 24, 30,
+      "Abrís el agua caliente y entráis juntos. El vapor lo llena todo; $w te enjabona la espalda y tú le recorres las curvas con las manos enjabonadas.",
+      "Acabáis pegados a los azulejos, con el agua cayendo y las bocas fundidas, hasta que ella se corre con tus dedos dentro.",
+      [4, 10], [3, 6]),
+    juego("azotes", "Azotes suaves (con palabra de seguridad)", "azotes", 20, 28,
+      "Le preguntas si quiere probar. Acordáis una palabra de seguridad: si la dice, paras en seco. $w se apoya sobre la cama y te ofrece el culo.",
+      "Le das unas palmadas, firmes pero controladas, y la piel se le enrojece; entre cada azote le acaricias la zona para calmarla.",
+      [3, 10], [2, 6]),
+  );
+  // dominación ligera: elegís quién manda
+  steps.push({ k: "dom", label: "Dominación ligera (quién manda)", tag: "dominacion", cat: "juego", trust: 26, lust: 32, scene: [{ taste: "dominacion",
+    no: [{ voz: "no" }, N("Lo dejáis ahí. Ella te sonríe y te acaricia la mano; sin presiones.")],
+    yes: [N("Os miráis y decidís quién manda esta noche. Acordáis la palabra de seguridad."), { choice: [
+      { t: "Que ella mande", do: [N("Te ordena tumbarte; te sujeta las muñecas y te besa el cuello, marcando cada movimiento. Te hace esperar, te provoca, y solo cuando lo decide te deja tocarla."), { voz: "dom.go" }, { voz: "dom.fin" }, { voz: "yes" }, T(W, 3, 10)] },
+      { t: "Mandar tú", do: [N("Le susurras qué quieres. Ella obedece: se desnuda, se arrodilla, se deja guiar. Controlas el ritmo y cada orden la humedece más."), { voz: "dom.go" }, { voz: "dom.fin" }, { voz: "yes" }, T(W, 3, 10)] } ] }],
+    neutral: [N("Os miráis y decidís quién manda esta noche. Acordáis la palabra de seguridad."), { choice: [
+      { t: "Que ella mande", do: [N("Te ordena tumbarte y te lleva con firmeza, con un punto de burla."), { voz: "dom.go" }, { voz: "dom.fin" }, T(W, 2, 6)] },
+      { t: "Mandar tú", do: [N("Le susurras qué quieres. Ella obedece, entre risas, y te sigue el juego."), { voz: "dom.go" }, { voz: "dom.fin" }, T(W, 2, 6)] } ] }] }] });
+  // sexo en sitios arriesgados: elegís el lugar
+  steps.push({ k: "riesgo", label: "Sexo en un sitio arriesgado", tag: "riesgo", cat: "juego", trust: 28, lust: 36, scene: [{ taste: "riesgo",
+    no: [{ voz: "no" }, N("Lo dejáis ahí. Mejor un sitio tranquilo.")],
+    yes: [N("Os escabullís a un lugar donde alguien podría pillaros."), { choice: [
+      { t: "El camerino", do: [N("En el camerino, con la puerta apenas cerrada y las voces del pasillo, la empujas contra el espejo.")] },
+      { t: "La trastienda", do: [N("Entre cajas y estanterías, con el eco de la música al otro lado de la pared, la subes a una mesa.")] },
+      { t: "La azotea", do: [N("En la azotea, con las luces de la ciudad abajo y el viento fresco, la apoyas contra la barandilla.")] } ] }, { voz: "riesgo.go" }, N("Os corréis conteniendo los gemidos, con el corazón a mil, mirando cada dos segundos hacia la puerta."), { voz: "riesgo.fin" }, { voz: "yes" }, T(W, 3, 11)],
+    neutral: [N("Os escabullís a la trastienda, con la música de fondo y el riesgo de que alguien entre."), { voz: "riesgo.go" }, N("Acabáis rápido y en silencio, entre risas nerviosas."), { voz: "riesgo.fin" }, T(W, 2, 7)] }] });
+  // elegir dónde correrte
+  const fin = (tag, txt) => ({ t: { fin_pechos: "En sus tetas", fin_espalda: "En su espalda", fin_boca: "En su boca", fin_cara: "En su cara", fin_dentro: "Dentro" }[tag], do: [{ taste: tag, no: [{ voz: "no" }, N("Lo cambiáis por otra cosa; ella te besa para suavizarlo.")], yes: [N(txt), { voz: "final.fin" }, { voz: "yes" }, T(W, 3, 10)], neutral: [N(txt), { voz: "final.fin" }, T(W, 2, 6)] }] });
+  steps.push({ k: "final", label: "Elegir dónde correrte", tag: null, cat: "juego", trust: 30, lust: 38, scene: [
+    N("Estás a punto de terminar. $w te mira, respirando fuerte, esperando a que decidas."), { voz: "final.go" },
+    { choice: [
+      fin("fin_pechos", "Te corres sobre sus pechos, caliente y espeso, y ella lo extiende con las yemas de los dedos."),
+      fin("fin_espalda", "Te corres sobre su espalda y ella arquea el cuerpo al sentirlo caer."),
+      fin("fin_boca", "Ella se arrodilla, abre la boca y te corres en ella; traga mirándote."),
+      fin("fin_cara", "Cierra los ojos y sonríe mientras te corres en su cara."),
+      fin("fin_dentro", "La sujetas por las caderas y te corres dentro, hasta el fondo, mientras ella tiembla contra ti.") ] }] });
+  // después del sexo (solo si ya pasó algo hoy): sube confianza y confiesa un gusto
+  steps.push({ k: "mimos", label: "Quedaros abrazados y charlar", tag: "mimos", cat: "despues", need: "recent", trust: 10, lust: 0, scene: [{ taste: "mimos",
+    no: [{ voz: "no" }, N("Ella se incorpora y se arregla el pelo; os quedáis en silencio, sin enfado.")],
+    yes: [N("Os quedáis tumbados, con las piernas enredadas y la respiración todavía agitada. $w apoya la cabeza en tu pecho."), { voz: "mimos.go" }, N("Habláis bajito de nada y de todo, os reís de lo que ha pasado."), { reveal: true }, { voz: "mimos.fin" }, { voz: "yes" }, T(W, 9, 3)],
+    neutral: [N("Os quedáis un rato tumbados, con la respiración aún agitada. $w te acaricia el brazo, distraída."), { voz: "mimos.go" }, { reveal: true }, { voz: "mimos.fin" }, T(W, 5, 2)] }] });
 
   return {
     backgrounds: ["club", "stage", "street", "office", "barra", "escenario", "camerinos", "despacho", "terraza", "calle"],
