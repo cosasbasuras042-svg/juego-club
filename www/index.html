@@ -391,6 +391,7 @@ const TAGS = {
   coqueteo: "Coqueteo", cercania: "Cercanía física", alarde: "Alardear", critica: "Críticas",
   toque: "Contacto íntimo",
   baile: "Bailar", romance: "Romanticismo", naturaleza: "Naturaleza", terror: "Terror", deporte: "Deporte", arte: "Arte y museos",
+  dirty: "Que le hablen sucio al oído", masaje: "Masaje con aceites", iniciativa: "Que ella tome la iniciativa",
   azotes: "Azotes suaves", dominacion: "Dominación ligera", striptease: "Striptease y baile erótico", ducha: "Ducha o bañera juntos", riesgo: "Sexo en sitios arriesgados", sexting: "Mensajes y videollamadas íntimas", mimos: "Mimos después del sexo",
   fin_pechos: "Que se corran en sus pechos", fin_espalda: "Que se corran en su espalda", fin_boca: "Que se corran en su boca", fin_cara: "Que se corran en su cara", fin_dentro: "Que se corran dentro",
   besos: "Besos apasionados", pechos: "Que le toquen y besen los pechos", manos: "Caricias con la mano", oral: "Sexo oral", culo: "Que le coman el culo",
@@ -553,6 +554,20 @@ const NO_STEPS = new Set(["amatista"]);
     const D = b.D.filter((_, i) => !(h % 3 === 0 && i === h % b.D.length));
     for (const t of L) if (TAGS[t] && !pr.likes.includes(t) && !pr.dislikes.includes(t) && !D.includes(t)) pr.likes.push(t);
     for (const t of D) if (TAGS[t] && !pr.likes.includes(t) && !pr.dislikes.includes(t)) pr.dislikes.push(t);
+  }
+  const B3 = {
+    timida:    { L: ["masaje"], D: ["dirty", "iniciativa"] },
+    dulce:     { L: ["masaje", "dirty"], D: [] },
+    picara:    { L: ["dirty", "iniciativa", "masaje"], D: [] },
+    dominante: { L: ["dirty", "iniciativa"], D: ["masaje"] },
+    elegante:  { L: ["masaje", "iniciativa"], D: ["dirty"] },
+    ruda:      { L: ["dirty", "iniciativa"], D: ["masaje"] },
+  };
+  for (const id of Object.keys(PROFILES)) {
+    const pr = PROFILES[id], b = B3[PERS[id] ?? "dulce"], h = hid(id + "3");
+    const L = b.L.filter((_, i) => !(b.L.length > 1 && i === h % b.L.length && h % 2 === 0));
+    for (const t of L) if (TAGS[t] && !pr.likes.includes(t) && !pr.dislikes.includes(t)) pr.likes.push(t);
+    for (const t of b.D) if (TAGS[t] && !pr.likes.includes(t) && !pr.dislikes.includes(t)) pr.dislikes.push(t);
   }
 })();
 
@@ -2633,6 +2648,9 @@ const VN = (() => {
       const idx = yield { type: "choice", prompt: c.prompt ? fill(st, c.prompt) : "", options: options.map((o) => ({ t: fill(st, o.t) })), view: view(ctx) };
       const chosen = options[Math.max(0, Math.min(options.length - 1, Number(idx) || 0))];
       if (chosen?.do) yield* runCmds(chosen.do, ctx);
+    } else if (c.afin) {
+      const who = W(c.who ?? "$w"), lvl = story.afin ? story.afin(who, c.afin) : "ok";
+      yield* runCmds(c[lvl] ?? c.ok ?? [], ctx);
     } else if (c.reveal) {
       const who = W(c.who ?? "$w"), prof = api.profile(who), known = (st.known[who] ??= { likes: [], dislikes: [] });
       const pool = prof.likes.filter((t) => TAGS[t] && !known.likes.includes(t));
@@ -2656,7 +2674,7 @@ const VN = (() => {
       const mid = c.mem.id.replace("$w", ctx.w), who = W(c.mem.who ?? null);
       if (!st.memories[mid]) {
         st.memories[mid] = { title: fill(st, c.mem.title).replace("$w", ctx.w ? api.displayName(ctx.w) : ""), text: fill(st, c.mem.text).replaceAll("$w", ctx.w ? api.displayName(ctx.w) : ""), who, day: st.day };
-        yield { type: "note", text: `🕯 Nuevo recuerdo: ${c.mem.title}`, view: view(ctx) };
+        yield { type: "note", text: `🕯 Nuevo recuerdo: ${fill(st, c.mem.title).replaceAll("$w", ctx.w ? api.displayName(ctx.w) : "")}`, view: view(ctx) };
       }
     } else if (c.set) Object.assign(st.flags, c.set);
     else if (c.add) {
@@ -3581,9 +3599,9 @@ const VN = (() => {
     st.rnd ??= { recent: [], cat: {} };
     if (!st.rnd.force && rng(st) > 0.22) return null;
     const who = here[Math.floor(rng(st) * here.length)], r = relOf(st, who);
-    const ok = evs.filter((e) => !st.rnd.recent.includes(e.id) && r.trust >= (e.trust ?? 0) && r.lust >= (e.lust ?? 0) && (!e.dance || CORE.includes(who)));
+    const ok = evs.filter((e) => !st.rnd.recent.includes(e.id) && r.trust >= (e.trust ?? 0) && r.lust >= (e.lust ?? 0) && (!e.dance || CORE.includes(who)) && (!e.tag || !ctx.api.profile(who).dislikes.includes(e.tag)) && (!e.adult || !story.stepsOk || story.stepsOk(who)));
     if (!ok.length) return null;
-    const cats = [...new Set(ok.map((e) => e.cat))].map((c) => ({ c, w: (st.rnd.cat[c] ?? 0) + rng(st) * 1.5 })).sort((a, b) => a.w - b.w);
+    const cats = [...new Set(ok.map((e) => e.cat))].map((c) => ({ c, w: (st.rnd.cat[c] ?? 0) + rng(st) * 1.5 - (c === "iniciativa" && r.lust >= 30 ? 0.8 : 0) })).sort((a, b) => a.w - b.w);
     const pool = ok.filter((e) => e.cat === cats[0].c), ev = pool[Math.floor(rng(st) * pool.length)];
     st.rnd.cat[ev.cat] = (st.rnd.cat[ev.cat] ?? 0) + 1; st.rnd.recent.push(ev.id); if (st.rnd.recent.length > 45) st.rnd.recent.shift();
     return { ev, who };
@@ -5414,6 +5432,127 @@ const VN_STORY = (() => {
  }
 };
   for (const [a, extra] of Object.entries(VOZ2)) Object.assign(VOZ[a], extra);
+  const VOZ3 = {
+ "timida": {
+  "dirty": {
+   "tierno": "Ay… no digas eso… me pongo roja… pero sigue…",
+   "picante": "Uf… me tiemblan las piernas cuando hablas así…",
+   "vulgar": "¡Ay, qué cosas dices…! Me da vergüenza… pero me gusta un poco…",
+   "manda": "Está bien… haré lo que digas… pero dime que lo hago bien…",
+   "no": "Eso… no me gusta, {pet}… dímelo más bonito, por favor."
+  },
+  "masaje": {
+   "go": "Ay… qué rico… tienes las manos calientes…",
+   "fin": "Estoy tan relajada… me quedé como flotando."
+  },
+  "inic": {
+   "msg": "¿Estás despierto…? Perdona… no podía dormir… ¿puedes venir? Solo un ratito 🙈",
+   "go": "He… he pensado mucho… y quería ser yo quien diera el primer paso…",
+   "fin": "Lo hice yo… y no fue tan difícil… ¿te gustó?"
+  }
+ },
+ "dulce": {
+  "dirty": {
+   "tierno": "Qué bonito eres conmigo… se me derrite todo.",
+   "picante": "Mmm… yo también quiero devorarte a ti, {pet}.",
+   "vulgar": "Ay, qué bruto… pero me estoy mojando…",
+   "manda": "Vale, {pet}… me gusta cuando te pones así.",
+   "no": "Mejor más suave, cielo… eso me incomoda."
+  },
+  "masaje": {
+   "go": "Mmm… qué manos tienes… no pares, {pet}.",
+   "fin": "Me derretí entera… gracias por cuidarme."
+  },
+  "inic": {
+   "msg": "Hola, {pet} 💕 no puedo dormir pensando en ti… ¿vienes a verme?",
+   "go": "No aguanté más, {pet}… tenía que besarte ya.",
+   "fin": "Qué bien se siente tomar yo el control… y qué bien sabes."
+  }
+ },
+ "picara": {
+  "dirty": {
+   "tierno": "Aww, qué romántico… ¿y ahora qué, poeta?",
+   "picante": "Eso es… sigue hablando, que me enciendes.",
+   "vulgar": "¡Jajaja! Pues cumple, bocazas… estoy lista.",
+   "manda": "Mmm… ¿quieres jugar a mandar? Cuidado con lo que pides.",
+   "no": "Uy, pasaste de picante a pesado, {pet}. Baja el tono."
+  },
+  "masaje": {
+   "go": "Mmm, sí… más abajo… no, más arriba… ¡jaja, decido yo!",
+   "fin": "Pues me has dejado hecha un flan… y con ganas."
+  },
+  "inic": {
+   "msg": "¿Duermes? Mentira, sé que no. Ven a mi cuarto, que tengo un plan 😈",
+   "go": "Shhh… hoy mando yo. Tú solo disfruta.",
+   "fin": "¿Ves? Te dije que mandaba yo. Y lo hice bien."
+  }
+ },
+ "dominante": {
+  "dirty": {
+   "tierno": "Cursi… pero bien. Sigue.",
+   "picante": "Eso me gusta. Más.",
+   "vulgar": "Así… sucio. Ahora demuéstralo.",
+   "manda": "¿Tú, mandarme a mí? Interesante… pero no.",
+   "no": "No me des órdenes, {pet}. Aquí mando yo."
+  },
+  "masaje": {
+   "go": "Más presión. Ahí. Eso es.",
+   "fin": "Bien. Has aprobado el examen."
+  },
+  "inic": {
+   "msg": "Ven a mi cuarto. Ahora. No te lo voy a repetir.",
+   "go": "Cállate. Hoy te toca obedecer.",
+   "fin": "Bien. Cuando quieras repetir, ya sabes quién manda."
+  }
+ },
+ "elegante": {
+  "dirty": {
+   "tierno": "Qué delicadeza… me encanta cómo hablas.",
+   "picante": "Mmm… qué atrevimiento… no pares.",
+   "vulgar": "Qué vocabulario… demasiado brusco para mi gusto.",
+   "manda": "Si me lo pides así… con firmeza… no me disgusta.",
+   "no": "Un poco de clase, {pet}… esas palabras no me van."
+  },
+  "masaje": {
+   "go": "Exquisito… un masaje a la altura.",
+   "fin": "Una mezcla perfecta de calma y deseo."
+  },
+  "inic": {
+   "msg": "Querido, la noche es larga y mi cama está fría. ¿Me acompañas?",
+   "go": "Permíteme tomar la iniciativa… me apetece mucho.",
+   "fin": "Ha sido… un placer. Y yo lo propuse."
+  }
+ },
+ "ruda": {
+  "dirty": {
+   "tierno": "Joder, qué cursi… cállate… y sigue.",
+   "picante": "Sí… eso… dímelo más.",
+   "vulgar": "Joder, sí… háblame así.",
+   "manda": "Vale… por una vez te hago caso.",
+   "no": "No me hables como a una muñeca, {pet}."
+  },
+  "masaje": {
+   "go": "Joder… qué bien… no pares… cállate y sigue.",
+   "fin": "Casi me duermo… y casi te arrastro a la cama."
+  },
+  "inic": {
+   "msg": "Joder, no puedo dormir. Ven. Y no hagas ruido.",
+   "go": "No me mires así. Ven aquí de una vez.",
+   "fin": "No digas nada. Solo… me debías esto."
+  }
+ }
+};
+  for (const [a, extra] of Object.entries(VOZ3)) Object.assign(VOZ[a], extra);
+  // afinidad con cada tono de dirty talk y con "que ella guíe": like / ok / no
+  const AFIN = {
+    timida:    { tierno: "like", picante: "ok", vulgar: "no", manda: "ok", guia: "ok" },
+    dulce:     { tierno: "like", picante: "like", vulgar: "no", manda: "ok", guia: "ok" },
+    picara:    { tierno: "ok", picante: "like", vulgar: "like", manda: "ok", guia: "like" },
+    dominante: { tierno: "ok", picante: "ok", vulgar: "like", manda: "no", guia: "like" },
+    elegante:  { tierno: "like", picante: "like", vulgar: "no", manda: "ok", guia: "ok" },
+    ruda:      { tierno: "ok", picante: "like", vulgar: "like", manda: "ok", guia: "like" },
+  };
+  const afinOf = (id, kind) => AFIN[(typeof PERS !== "undefined" && PERS[id]) || "dulce"]?.[kind] ?? "ok";
   const persOf = (id) => (typeof PERS !== "undefined" && PERS[id]) || "dulce";
   const petOf = (id) => WANT[id]?.p ?? "{name}";
   const ALT_PERS = { timida: "dulce", dulce: "timida", picara: "ruda", dominante: "elegante", elegante: "dominante", ruda: "picara" };
@@ -5499,11 +5638,55 @@ const VN_STORY = (() => {
     yes: [N("Os quedáis tumbados, con las piernas enredadas y la respiración todavía agitada. $w apoya la cabeza en tu pecho."), { voz: "mimos.go" }, N("Habláis bajito de nada y de todo, os reís de lo que ha pasado."), { reveal: true }, { voz: "mimos.fin" }, { voz: "yes" }, T(W, 9, 3)],
     neutral: [N("Os quedáis un rato tumbados, con la respiración aún agitada. $w te acaricia el brazo, distraída."), { voz: "mimos.go" }, { reveal: true }, { voz: "mimos.fin" }, T(W, 5, 2)] }] });
 
+
+  // ---- Dirty talk a elección y masaje con aceites ----
+  const dirtyOpt = (kind, phrase, narr) => ({ t: phrase, do: [N(narr), { afin: kind,
+    like: [{ voz: `dirty.${kind}` }, N("Se le acelera la respiración y se pega a ti; se nota cuánto le gusta."), T(W, 3, 11)],
+    ok: [{ voz: `dirty.${kind}` }, T(W, 2, 6)],
+    no: [{ voz: "dirty.no" }, N("Se aparta un poco y te mira. Ajustas el tono y ella te da un beso para suavizarlo."), T(W, 0, 1)] }] });
+  const dirtyChoice = () => ({ choice: [
+    dirtyOpt("tierno", "«Eres preciosa… me vuelves loco»", "Le hablas bajito al oído, con los labios rozándole el lóbulo."),
+    dirtyOpt("picante", "«Quiero devorarte entera»", "Le susurras al oído con la voz ronca, sin dejar de acariciarle la nuca."),
+    dirtyOpt("vulgar", "«Te voy a follar hasta que no puedas ni hablar»", "Se lo dices al oído, lento y sucio, mientras le agarras la cadera."),
+    dirtyOpt("manda", "«Quieta. Hoy haces lo que yo diga»", "Le sujetas la barbilla y se lo ordenas, mirándola a los ojos.")] });
+  steps.push({ k: "dirty", label: "Susurrarle cosas sucias al oído", tag: "dirty", cat: "juego", trust: 14, lust: 22, scene: [{ taste: "dirty",
+    no: [{ voz: "no" }, N("Lo dejáis ahí. Ella te sonríe y te acaricia la mano; sin presiones.")],
+    yes: [N("Os quedáis muy cerca, con las respiraciones mezcladas. Te acercas a su oído."), dirtyChoice(), { voz: "yes" }],
+    neutral: [N("Os quedáis muy cerca, con las respiraciones mezcladas. Te acercas a su oído."), dirtyChoice()] }] });
+  steps.push({ k: "masaje", label: "Masaje con aceites", tag: "masaje", cat: "juego", trust: 16, lust: 18, scene: [{ taste: "masaje",
+    no: [{ voz: "no" }, N("Lo dejáis ahí. Ella te sonríe y te acaricia la mano; sin presiones.")],
+    yes: [N("Calientas el aceite entre las manos. $w se tumba boca abajo en la cama, con la espalda al descubierto."), { voz: "masaje.go" }, N("Empiezas por los hombros y la nuca, deslizando las palmas por la espalda en círculos lentos; sus músculos se van soltando."), { choice: [
+      { t: "Seguir con la espalda y relajarla", do: [N("Te quedas en la espalda y los hombros, con calma. Ella suspira, medio dormida, y se deja hacer."), { voz: "masaje.fin" }, { voz: "yes" }, T(W, 8, 4)] },
+      { t: "Bajar a las caderas y los muslos", do: [N("Bajas por la cintura, las caderas y la cara interna de los muslos. $w separa las piernas sin darse cuenta y contiene un gemido."), { voz: "masaje.fin" }, { voz: "yes" }, T(W, 3, 11)] },
+      { t: "Girarla y subir a los pechos", do: [{ taste: "pechos", no: [{ voz: "no" }, N("Te aparta la mano con una sonrisa y se vuelve a tumbar boca abajo.")], yes: [N("La giras; el aceite brilla sobre su piel. Le masajeas los pechos despacio, rodeando los pezones con los pulgares."), { voz: "masaje.fin" }, T(W, 3, 12)], neutral: [N("La giras y le masajeas los pechos con cuidado, sin prisa."), { voz: "masaje.fin" }, T(W, 2, 8)] }] },
+      { t: "Dejar que ella decida hacia dónde", do: [N("Te toma la mano y la guía ella misma por su cuerpo."), { afin: "guia", like: [N("La lleva despacio hacia su vientre y más abajo, mirándote, hasta que dejas de masajear y empiezas a acariciarla."), { voz: "masaje.fin" }, { voz: "yes" }, T(W, 3, 11)], ok: [N("La lleva por la espalda baja y la cintura, con calma, sin querer ir más lejos."), { voz: "masaje.fin" }, T(W, 4, 5)] }] } ] }],
+    neutral: [N("Calientas el aceite entre las manos. $w se tumba boca abajo y te deja recorrerle la espalda con las palmas."), { voz: "masaje.go" }, { voz: "masaje.fin" }, T(W, 5, 4)] }] });
+
+
+  // ---- Ella toma la iniciativa: eventos que empiezan por ella (solo con confianza y deseo altos) ----
+  const initiativeEvents = [];
+  const IV = (id, tag, trust, lust, scene) => initiativeEvents.push({ id: `inic_${id}`, cat: "iniciativa", tag, adult: true, trust, lust, scene });
+  IV("madrugada", "iniciativa", 24, 30, [{ show: [W] }, N("Tu móvil vibra de madrugada. Es $w."), { voz: "inic.msg" }, { choice: [
+    { t: "Ir a verla", do: [N("Cruzas el club a oscuras y la encuentras esperándote, con la luz tenue y la puerta entornada."), { taste: "iniciativa", no: [{ voz: "no" }, N("Se echa atrás: solo quería compañía. Os quedáis hablando bajito.")], yes: [{ voz: "inic.go" }, N("Te besa nada más cerrar la puerta, te empuja hacia la cama y se sube sobre ti, marcando cada movimiento."), { voz: "inic.fin" }, T(W, 4, 14)], neutral: [{ voz: "inic.go" }, N("Se acurruca contigo y os besáis largo rato, entre caricias."), T(W, 3, 8)] }] },
+    { t: "Decirle que mejor otro día", do: [N("Le contestas que estás agotado. Te manda un beso y un «mañana no te escapas»."), T(W, 2, 3)] } ] }]);
+  IV("rincon", "iniciativa", 22, 28, [{ show: [W] }, N("En plena faena, $w te agarra de la mano, te mete en la trastienda y cierra la puerta con el pie."), { voz: "inic.go" }, { choice: [
+    { t: "Dejarte llevar", do: [N("Te empuja contra las estanterías y te besa con hambre; sus manos van directas a tu cinturón."), { voz: "inic.fin" }, T(W, 4, 13)] },
+    { t: "Frenarla con cariño", do: [N("La detienes entre risas. Ella se arregla la ropa, roja y satisfecha por haberlo intentado."), T(W, 3, 4)] } ] }]);
+  IV("cuarto", "iniciativa", 26, 32, [{ show: [W] }, N("Al abrir la puerta de tu habitación, $w está sentada en tu cama, con la luz tenue y poca ropa."), { voz: "inic.go" }, { choice: [
+    { t: "Acercarte", do: [N("Te hace sentar, se sube a horcajadas y te besa despacio, desabrochándote la camisa."), { voz: "inic.fin" }, T(W, 4, 14)] },
+    { t: "Preguntarle qué pasa", do: [N("—Nada —dice—. Solo que no podía esperar más. Te besa y te quedas sin preguntas."), T(W, 5, 6)] } ] }]);
+  IV("ducha", "ducha", 28, 34, [{ show: [W] }, N("Sales de la ducha con una toalla y $w está en la puerta del baño, con otra toalla y una sonrisa de las malas."), { voz: "inic.go" }, { choice: [
+    { t: "Dejar caer la toalla", do: [N("La toalla cae al suelo. $w te empuja de nuevo bajo el agua y entra contigo; el vapor lo cubre todo."), { voz: "inic.fin" }, T(W, 4, 14)] },
+    { t: "Volver a ponértela y bromear", do: [N("—¿No te han enseñado a llamar? —bromeas. Ella te saca la lengua y te roba un beso mojado."), T(W, 3, 5)] } ] }]);
+  IV("cierre", "iniciativa", 24, 30, [{ show: [W] }, N("Cuando se vacía el club, $w apaga las luces del escenario y te hace una seña con el dedo."), { voz: "inic.go" }, { choice: [
+    { t: "Subir al escenario", do: [N("Te sienta en el borde, se arrodilla y te desabrocha el pantalón con una sonrisa; la sala vacía devuelve cada suspiro."), { voz: "inic.fin" }, T(W, 4, 14)] },
+    { t: "Esperarla en la barra", do: [N("Te sirve una copa, se sienta en tu regazo y juega con besos lentos hasta que cierra la caja."), T(W, 4, 8)] } ] }]);
+
   return {
     backgrounds: ["club", "stage", "street", "office", "barra", "escenario", "camerinos", "despacho", "terraza", "calle"],
     speakers: { valdes: { name: "Sr. Valdés" } },
     specials: { diva: { trust: 40, lust: 30, label: "Su otro número (con la mecha)", intro: "Diva se ajusta los guantes, apaga la luz y sonríe: «Ahora juego en modo difícil, {name}.»", after: "Diva se deja caer en la silla, sin aliento: «Nivel superado. Pero tú ganaste primero.»" }, fresa: { trust: 40, lust: 30, label: "Su número especial (el que no enseña a nadie)", intro: "Fresa se muerde el labio, baja las luces y te mira fijo: «Este es el que guardo para quien se lo gana, {name}.»", after: "Fresa vuelve a ratos a la tierra, sonrojada: «No se lo digas a nadie. Pero lo hice solo para ti.»" } },
-    scenes, events, eventInfo, chapReq: req, chapters, guestChapters, guestNight, intimate, erotic, arcs, want, WANT_TITLES, WANT_GATE, placeEvents, jealousScene, trioScenes, phone, dateScenes, outings, steps, stepsOk, voz: vozOf, persOf, practice, random, salary: 40,
+    scenes, events, eventInfo, chapReq: req, chapters, guestChapters, guestNight, intimate, erotic, arcs, want, WANT_TITLES, WANT_GATE, placeEvents, jealousScene, trioScenes, phone, dateScenes, outings, steps, stepsOk, voz: vozOf, persOf, afin: afinOf, initiativeEvents, practice, random, salary: 40,
     talk: {
       like: ["¡Justo de eso quería hablar! Gracias, {name}.", "Me encanta que lo recuerdes.", "Eso me alegró el día."],
       neutral: ["Mm, interesante. Sigue.", "Bueno, no es lo mío, pero escucho.", "Está bien, {name}."],
@@ -5652,7 +5835,7 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
   E("drama", "$w y tú recibís la misma invitación a un evento, pero solo hay una plaza. Ella te muestra su sobre con una sonrisa forzada.", "Seguro que a ti te tocó el mejor sitio.", ["Cederle tu plaza", "Le entregas tu invitación. Se queda muda, luego te abraza y promete contarte todo.", 7, 2], ["Proponer ir juntos", "—Buscaré una manera de colarte —dices. Ella sonríe y te da un codazo cariñoso.", 6, 3]);
 
   E("romance", "$w te espera a la salida con dos entradas para el cine de barrio que da películas viejas.", "Hoy no pongo excusas. Vamos a ver una peli mala y a reírnos mucho.", ["Ir con ella", "Os reís tanto de la peli que os echan una mirada desde la fila de atrás. Al salir, caminan despacio por la calle vacía.", 7, 3], ["Proponer palomitas dobles", "Compras palomitas para los dos. Se las acaba casi todas ella, y no te importa nada.", 6, 2]);
-  (typeof VN_STORY !== "undefined" ? VN_STORY : window.VN_STORY).randomEvents = list;
+  (typeof VN_STORY !== "undefined" ? VN_STORY : window.VN_STORY).randomEvents = [...list, ...((typeof VN_STORY !== "undefined" ? VN_STORY : window.VN_STORY).initiativeEvents ?? [])];
 })();
 
 // Bancos grandes de textos para que nada se repita: se suman a los que ya existen. Tono coqueto/sugerente, sin actos explícitos.
