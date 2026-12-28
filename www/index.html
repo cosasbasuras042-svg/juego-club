@@ -2048,6 +2048,7 @@ if (typeof module !== "undefined") {
     },
     videoFor(key) {
       const [kind, id] = String(key).split(":");
+      if (kind === "clip") { const lab = String(key).split(":").slice(2).join(":"); return clipSources(id).find(([l]) => l === lab)?.[1] ?? null; }
       if (kind === "special") { const list = specialList(id); if (!list.length) return null; return list[Math.floor(Math.random() * list.length)]; }
       const c = characters().find((x) => x.id === id);
       if (!c) return null;
@@ -2564,7 +2565,7 @@ const VN = (() => {
   function newState(name = "Alex") {
     return {
       v: 2, name, day: 1, slot: 0, ap: AP, money: 150, seed: 123456789,
-      flags: {}, memories: {}, done: {}, rel: {}, known: {}, inv: {}, talked: {}, ending: null, scenesSeen: {}, log: [], dayStart: null,
+      flags: {}, memories: {}, done: {}, rel: {}, known: {}, route: {}, inv: {}, talked: {}, ending: null, scenesSeen: {}, log: [], dayStart: null,
     };
   }
 
@@ -2648,6 +2649,11 @@ const VN = (() => {
       const idx = yield { type: "choice", prompt: c.prompt ? fill(st, c.prompt) : "", options: options.map((o) => ({ t: fill(st, o.t) })), view: view(ctx) };
       const chosen = options[Math.max(0, Math.min(options.length - 1, Number(idx) || 0))];
       if (chosen?.do) yield* runCmds(chosen.do, ctx);
+    } else if (c.ruta !== undefined) {
+      const who = W(c.who ?? "$w");
+      yield* runCmds(story.routeScene(ctx, who, c.ruta), ctx);
+    } else if (c.nota) {
+      yield { type: "note", text: fill(st, c.nota).replaceAll("$w", ctx.w ? api.displayName(ctx.w) : ""), view: view(ctx) };
     } else if (c.afin) {
       const who = W(c.who ?? "$w"), lvl = story.afin ? story.afin(who, c.afin) : "ok";
       yield* runCmds(c[lvl] ?? c.ok ?? [], ctx);
@@ -2694,9 +2700,10 @@ const VN = (() => {
       st.scenesSeen[c.goto] = true;
       yield* runCmds(scene, ctx);
     } else if (c.video) {
-      const key = c.video.replace("$w2", ctx.w2).replace("$w", ctx.w);
-      st.scenesSeen[key] = true;
-      yield { type: "video", key, view: view(ctx) };
+      const raw = c.video.replace("$w2", ctx.w2).replace("$w", ctx.w);
+      const key = story.routeKey ? story.routeKey(st, raw, ctx.deps) : raw;
+      if (key === null) yield { type: "note", text: "📖 Esa escena todavía no está en vuestra historia: sigue su historia y la desbloquearás.", view: view(ctx) };
+      else { st.scenesSeen[key] = true; yield { type: "video", key, view: view(ctx) }; }
     } else if (c.trio) {
       const sc = story.trioScenes[Math.floor(rng(st) * story.trioScenes.length)];
       ctx.trioDone = true;
@@ -2829,14 +2836,17 @@ const VN = (() => {
       bump(st, id, 0, 0);
       return false;
     }
+    if (!ctx.story.routeHas(st, id, "dance", ctx.deps)) {
+      yield { type: "say", who: id, name, text: "Todavía no me siento lista para bailarte así… sigue mi historia y lo conseguirás. 📖", view: { bg: "stage", show: [id] } };
+      return false;
+    }
     const sp = ctx.story.specials?.[id];
-    if (sp && ctx.deps.hasVideo("special", id) && api.trust(id) >= sp.trust && api.lust(id) >= sp.lust) {
+    if (sp && ctx.deps.hasVideo("special", id) && ctx.story.routeHas(st, id, "special", ctx.deps) && api.trust(id) >= sp.trust && api.lust(id) >= sp.lust) {
       const pick = yield { type: "choice", prompt: `${name} te guiña un ojo…`, options: [{ t: "🎭 Su número de siempre" }, { t: `✨ ${sp.label}` }, { t: "← Volver" }], view: { bg: "stage", show: [id] } };
       if (pick === 2) return false;
       if (pick === 1) {
         yield { type: "say", who: id, name, text: fill(st, sp.intro), view: { bg: "stage", show: [id] } };
-        yield { type: "video", key: `special:${id}`, view: { bg: "stage", show: [] } };
-        st.scenesSeen[`special:${id}`] = true; st.flags[`special_${id}`] = true;
+        { const kk = ctx.story.routeKey(st, `special:${id}`, ctx.deps); if (kk) { yield { type: "video", key: kk, view: { bg: "stage", show: [] } }; st.scenesSeen[kk] = true; } } st.flags[`special_${id}`] = true;
         bump(st, id, 4, -10);
         yield { type: "say", who: id, name, text: fill(st, sp.after), view: { bg: "stage", show: [id] } };
         yield { type: "note", text: `${name}: confianza +4`, view: view(ctx) };
@@ -2845,8 +2855,7 @@ const VN = (() => {
     }
     if (ctx.deps.hasVideo("dance", id)) {
       yield { type: "say", who: null, name: "", text: ctx.story.showIntro(name), view: { bg: "stage", show: [] } };
-      yield { type: "video", key: `dance:${id}`, view: { bg: "stage", show: [] } };
-      st.scenesSeen[`dance:${id}`] = true;
+      { const kk = ctx.story.routeKey(st, `dance:${id}`, ctx.deps); if (kk) { yield { type: "video", key: kk, view: { bg: "stage", show: [] } }; st.scenesSeen[kk] = true; } }
       const prof = api.profile(id);
       bump(st, id, 3, prof.explicitDance ? -15 : 6);
       yield { type: "note", text: `${name}: confianza +3`, view: view(ctx) };
@@ -3046,6 +3055,41 @@ const VN = (() => {
     return did > 0 || st.cool[`${id}:s_mimos`] === st.day;
   }
 
+  function* routeMenu(id, ctx) {
+    const { st, api, story, deps } = ctx;
+    const R = story.routeOf(deps, id);
+    if (!R.length) return 0;
+    st.route ??= {};
+    const name = api.displayName(id);
+    for (;;) {
+      const n = Math.min(st.route[id] ?? 0, R.length), fin = n >= R.length, opts = [];
+      if (!fin) {
+        const it = R[n], g = story.routeGate(n), ok = api.trust(id) >= g.trust && api.lust(id) >= g.lust, night = it.kind === "night", late = night && st.slot !== NIGHT;
+        const head = `Capítulo ${n + 1}/${R.length}: ${story.routeTitle(it)}`;
+        opts.push({ k: "play", ok: ok && !late, why: !ok ? `Todavía no: necesitas confianza ${g.trust} y lujuria ${g.lust} (ahora ${api.trust(id)} y ${api.lust(id)}). Charla, sal con ella y regálale cosas.` : "Ese capítulo solo ocurre de noche.", t: !ok ? `🔒 ${head} (confianza ${g.trust} / lujuria ${g.lust})` : late ? `🌙 ${head} (solo de noche)` : `▶ ${head}` });
+      } else opts.push({ k: "done", t: `💖 Su historia está completa (${R.length}/${R.length})` });
+      if (n > 0) opts.push({ k: "replay", t: `📼 Revivir recuerdos (${n})` });
+      opts.push({ k: "back", t: "← Volver" });
+      const idx = yield { type: "choice", prompt: `${name} · su historia ${n}/${R.length}`, options: opts.map((o) => ({ t: o.t })), view: { bg: ctx.bg, show: [id] } };
+      const o = opts[Math.max(0, Math.min(opts.length - 1, Number(idx) || 0))];
+      if (o.k === "back") return 0;
+      if (o.k === "done") { yield { type: "note", text: "Ya lo habéis vivido todo. Puedes revivir sus recuerdos cuando quieras.", view: view(ctx) }; continue; }
+      if (o.k === "play") {
+        if (!o.ok) { yield { type: "note", text: o.why, view: view(ctx) }; continue; }
+        const it = R[n]; ctx.w = id; ctx.lastWho = id;
+        yield* runCmds([{ ruta: n }], ctx);
+        st.route[id] = n + 1;
+        st.log.push(`${SLOT_NAMES[st.slot]}: 📖 ${name}: capítulo ${n + 1} de ${R.length}`);
+        return it.kind === "night" ? 2 : 1;
+      }
+      if (o.k === "replay") {
+        const un = R.slice(0, n);
+        const j = yield { type: "choice", prompt: `Recuerdos con ${name}`, options: un.map((x) => ({ t: `${x.label} · ${story.routeTitle(x)}` })).concat([{ t: "← Volver" }]), view: { bg: ctx.bg, show: [id] } };
+        if (j < un.length) { ctx.w = id; yield* runCmds([{ show: ["$w"] }, { video: `clip:${id}:${un[j].label}` }], ctx); }
+      }
+    }
+  }
+
   function* spendNight(id, ctx) {
     const { st, story } = ctx;
     ctx.w = id;
@@ -3060,9 +3104,10 @@ const VN = (() => {
       const chapter = story.guestChapters.find((c) => !st.done[`${g}_${c.id}`] && api.trust(g) >= c.trust && st.day >= c.day && (c.id === "g1" || st.done[`${g}_g${Number(c.id.slice(1)) - 1}`]));
       const opts = [{ k: "talk", t: "💬 Hablar" }, { k: "gift", t: "🎁 Regalar" }, { k: "show", t: "🎭 Pedirle un número" }, { k: "out", t: "🌃 Invitarla a salir (45 💰)" }];
       opts.push({ k: "seduce", t: "💋 Seducir" });
+      const nR = story.routeOf(ctx.deps, g).length; if (nR) opts.push({ k: "ruta", t: `📖 Su historia (${Math.min(st.route?.[g] ?? 0, nR)}/${nR})` });
       if (api.trust(g) >= 20) opts.push({ k: "intim", t: "🔥 Momento a solas" });
       if (chapter) opts.push({ k: "chapter", t: `⭐ ${chapter.label}` });
-      if (st.slot === NIGHT && gate.unlocked) opts.push({ k: "night", t: "🌙 Pasar la noche" });
+      if (st.slot === NIGHT && gate.unlocked && story.routeHas(st, g, "night", ctx.deps)) opts.push({ k: "night", t: "🌙 Pasar la noche" });
       opts.push({ k: "back", t: "← Volver" });
       const idx = yield { type: "choice", prompt: `${api.displayName(g)} · confianza ${api.trust(g)} / lujuria ${api.lust(g)}`, options: opts.map((o) => ({ t: o.t })), scene: g, view: { bg: ctx.bg, show: [g] } };
       const k = opts[Math.max(0, Math.min(opts.length - 1, Number(idx) || 0))].k;
@@ -3073,6 +3118,7 @@ const VN = (() => {
       else if (k === "out") { if (yield* outing(g, ctx)) return 1; }
       else if (k === "intim") { if (yield* intimate(g, ctx)) return 1; }
       else if (k === "seduce") { if (yield* seduce(g, ctx)) return 1; }
+      else if (k === "ruta") { const u = yield* routeMenu(g, ctx); if (u) return u; }
       else if (k === "chapter") { st.done[`${g}_${chapter.id}`] = true; ctx.w = g; yield* runCmds(chapter.scene(g), ctx); return 1; }
       else if (k === "night") { yield* spendNight(g, ctx); return 2; }
     }
@@ -3122,10 +3168,11 @@ const VN = (() => {
       const gate = api.nightGate(id);
       const chapter = availableChapters(ctx).find((c) => c.who === id);
       const opts = [{ k: "talk", t: "💬 Hablar" }, { k: "gift", t: "🎁 Regalar" }, { k: "show", t: "🎭 Pedirle un número" }, { k: "out", t: "🌃 Invitarla a salir (45 💰)" }, { k: "seduce", t: "💋 Seducir" }];
+      const nR = story.routeOf(ctx.deps, id).length; if (nR) opts.push({ k: "ruta", t: `📖 Su historia (${Math.min(st.route?.[id] ?? 0, nR)}/${nR})` });
       if (api.trust(id) >= 20) opts.push({ k: "intim", t: "🔥 Momento a solas" });
       if (api.trust(id) >= 35 && api.lust(id) >= 35) opts.push({ k: "play", t: "😏 Juego de manos" });
       if (chapter) opts.push({ k: "chapter", t: `⭐ ${chapter.label}` });
-      if (st.slot === NIGHT && gate.unlocked) opts.push({ k: "night", t: "🌙 Pasar la noche" });
+      if (st.slot === NIGHT && gate.unlocked && story.routeHas(st, id, "night", ctx.deps)) opts.push({ k: "night", t: "🌙 Pasar la noche" });
       opts.push({ k: "back", t: "← Volver" });
       const idx = yield { type: "choice", prompt: `${api.displayName(id)} · confianza ${api.trust(id)} / lujuria ${api.lust(id)} · ánimo ${moodIcon(moodOf(st, id))} ${moodOf(st, id)}`, options: opts.map((o) => ({ t: o.t })), scene: id, view: { bg: ctx.bg, show: [id] } };
       const k = opts[Math.max(0, Math.min(opts.length - 1, Number(idx) || 0))].k;
@@ -3137,6 +3184,7 @@ const VN = (() => {
       else if (k === "seduce") { if (yield* seduce(id, ctx)) return 1; }
       else if (k === "intim") { if (yield* intimate(id, ctx)) return 1; }
       else if (k === "play") { if (yield* flirtPlay(id, ctx)) return 1; }
+      else if (k === "ruta") { const u = yield* routeMenu(id, ctx); if (u) return u; }
       else if (k === "chapter") { st.done[chapter.id] = true; yield* playScene(chapter.scene, ctx); return 1; }
       else if (k === "night") { yield* spendNight(id, ctx); return 2; }
     }
@@ -5682,11 +5730,145 @@ const VN_STORY = (() => {
     { t: "Subir al escenario", do: [N("Te sienta en el borde, se arrodilla y te desabrocha el pantalón con una sonrisa; la sala vacía devuelve cada suspiro."), { voz: "inic.fin" }, T(W, 4, 14)] },
     { t: "Esperarla en la barra", do: [N("Te sirve una copa, se sienta en tu regazo y juega con besos lentos hasta que cierra la caja."), T(W, 4, 8)] } ] }]);
 
+
+  // ---- Historia lineal por chica: cada capítulo desbloquea su siguiente clip, en orden ----
+  const RUTA_VOZ = {
+ "timida": {
+  "ruta": {
+   "open0": "Gracias por quedarte… me da vergüenza pedírtelo, pero… me gustas.",
+   "open1": "Ya no estoy tan nerviosa contigo… creo que confío en ti de verdad.",
+   "open2": "No sé cómo agradecerte lo que has hecho por mí… déjame demostrártelo.",
+   "fin0": "Ha sido lindo… ¿vendrás otra vez?",
+   "fin1": "Contigo me siento yo misma… no quiero que se acabe.",
+   "fin2": "Te quiero cerca, siempre. Lo digo en serio."
+  }
+ },
+ "dulce": {
+  "ruta": {
+   "open0": "Qué bueno que viniste… tenía muchas ganas de verte.",
+   "open1": "Cada día que pasa me gustas más, {pet}.",
+   "open2": "Eres lo mejor que me ha pasado aquí… quiero ser tuya del todo.",
+   "fin0": "Qué bonito… me quedaría así toda la vida.",
+   "fin1": "Me haces tan feliz, {pet}…",
+   "fin2": "Mi corazón es tuyo. Y lo demás también."
+  }
+ },
+ "picara": {
+  "ruta": {
+   "open0": "Mira quién se atreve a quedarse… me caes mejor de lo que pensaba 😏",
+   "open1": "Ya sabes cómo soy… y aun así sigues aquí. Eso me gusta.",
+   "open2": "Se acabaron los juegos, {pet}… esta vez voy en serio.",
+   "fin0": "No está mal… tendrás que esforzarte para repetir.",
+   "fin1": "Eres peligroso para mi autocontrol, ¿lo sabías?",
+   "fin2": "Te elijo a ti. Y no suelo elegir a nadie."
+  }
+ },
+ "dominante": {
+  "ruta": {
+   "open0": "Te dejé esperando. Bien hecho: no te fuiste.",
+   "open1": "Me has ganado un respeto que no regalo.",
+   "open2": "Contigo suelto el control. No se lo cuentes a nadie.",
+   "fin0": "Pasable. Muy pasable.",
+   "fin1": "Me gusta que no me tengas miedo.",
+   "fin2": "Eres mi persona favorita… que quede claro."
+  }
+ },
+ "elegante": {
+  "ruta": {
+   "open0": "Gracias por tu paciencia. Pocas personas la tienen.",
+   "open1": "Hay algo en ti que me desarma… y no me desagrada.",
+   "open2": "Contigo he dejado la compostura. Considéralo un privilegio.",
+   "fin0": "Un placer. De verdad.",
+   "fin1": "Qué sorprendente puede ser una noche contigo.",
+   "fin2": "Me quedo. Si tú también quieres."
+  }
+ },
+ "ruda": {
+  "ruta": {
+   "open0": "No sé por qué sigo cayendo contigo. Cállate y pasa.",
+   "open1": "Joder… contigo no tengo que fingir. Eso es nuevo.",
+   "open2": "No soy buena con las palabras… pero eres lo único que quiero.",
+   "fin0": "No fue tan malo. Que no se te suba.",
+   "fin1": "Joder… me haces sentir cosas que no pedí.",
+   "fin2": "Quédate. No me lo hagas repetir."
+  }
+ }
+};
+  for (const [a, extra] of Object.entries(RUTA_VOZ)) Object.assign(VOZ[a], extra);
+  const kindOfLabel = (l) => (/^Baile/.test(l) ? "dance" : /^Especial/.test(l) ? "special" : "night");
+  const KORD = { dance: 0, special: 1, night: 2 };
+  const routeOf = (deps, id) => {
+    if (!stepsOk(id) || !deps.clips) return [];
+    const items = (deps.clips(id) ?? []).map((label, i) => ({ label, kind: kindOfLabel(label), i }));
+    items.sort((a, b) => KORD[a.kind] - KORD[b.kind] || a.i - b.i);
+    const cnt = { dance: 0, special: 0, night: 0 };
+    items.forEach((it) => { it.j = cnt[it.kind]++; });
+    items.forEach((it) => { it.J = cnt[it.kind]; });
+    return items;
+  };
+  const routeGate = (n) => ({ trust: Math.min(70, 8 + n * 9), lust: Math.min(40, 6 + n * 5) });
+  const routeTitle = (it) => (it.kind === "dance" ? (it.j === 0 ? "Su baile" : `Otro baile (${it.j + 1})`) : it.kind === "special" ? "Su baile más íntimo" : it.j === 0 ? "La primera noche" : `Noche ${it.j + 1}`);
+  const routeHas = (st, id, kind, deps) => {
+    const R = routeOf(deps, id), ofKind = R.filter((x) => x.kind === kind);
+    if (!R.length || !ofKind.length) return true;
+    return R.slice(0, st.route?.[id] ?? 0).some((x) => x.kind === kind);
+  };
+  const routeKey = (st, key, deps) => {
+    const m = /^(dance|night|special):(.+)$/.exec(String(key));
+    if (!m) return key;
+    const [, kind, id] = m, R = routeOf(deps, id), ofKind = R.filter((x) => x.kind === kind);
+    if (!R.length || !ofKind.length) return key;
+    const un = R.slice(0, st.route?.[id] ?? 0).filter((x) => x.kind === kind);
+    if (!un.length) return null;
+    return `clip:${id}:${un[Math.floor(Math.random() * un.length)].label}`;
+  };
+  const OPEN = {
+    dance: ["Cuando se vacía el local, $w te pide que te quedes un rato. Apaga las luces grandes, deja solo un foco sobre el escenario y te señala una silla.", "Esta vez no hace falta que lo pida: $w te espera ya en el escenario, con otra música y otra ropa, y una sonrisa que dice que ha estado ensayando.", "$w te toma de la mano y te lleva a la sala vacía. Cambia la música, se suelta el pelo y te mira como quien tiene todo el tiempo del mundo.", "Ya no es un número: es un ritual entre vosotros. $w apaga las luces, enciende una vela y baila para ti como si no existiera nadie más."],
+    special: ["$w cierra la puerta del camerino con pestillo. —Esto no se lo enseño a nadie —dice, y baja la voz—. Solo a ti.", "En la sala vacía, $w se coloca en el centro de la pista y te mira con una mezcla de nervios y descaro: lo que viene no lo ha bailado nunca para nadie."],
+    night: ["La noche se alarga. $w te toma de la mano y te lleva a un lugar donde nadie os va a molestar; vuestras respiraciones se aceleran con cada paso.", "Ya no hay torpeza entre vosotros: os desnudáis con calma, sabiendo lo que el otro quiere y disfrutando de saberlo.", "Hoy $w quiere probar algo nuevo y te lo dice sin rodeos, con la voz baja y los ojos brillando de ganas.", "Es la noche que los dos llevabais esperando: sin prisas, sin dudas, con una sola regla, la de siempre: nadie hace nada que no quiera.", "Después de todo lo vivido, $w ya no esconde nada: se entrega entera, con confianza y con hambre, y te pide que tú hagas lo mismo."],
+  };
+  const CLOSE = {
+    dance: ["Cuando acaba la música, $w respira agitada, sonríe y se acerca hasta que sus rodillas rozan las tuyas.", "Termina con un giro lento y se queda quieta, con el pecho subiendo y bajando, mirándote a los ojos.", "La última nota se apaga y $w se deja caer sobre tu regazo, riendo, con la piel brillante de sudor.", "Cuando baja el ritmo, se inclina y te besa despacio, sabiendo exactamente lo que ha provocado."],
+    special: ["Cuando termina, $w tarda un rato en recuperar el aliento. —Nunca lo había hecho así —susurra—. Ni para ti, ni para nadie.", "$w se queda de pie, desnuda bajo la luz, y te sonríe con un orgullo tranquilo: lo ha dado todo."],
+    night: ["Os quedáis tumbados, con las piernas enredadas y los corazones desbocados. $w apoya la cabeza en tu pecho y sonríe sin decir nada.", "Cuando por fin os separáis, $w te acaricia la cara y te besa la frente, como si la noche hubiera cambiado algo importante.", "$w se acurruca contra ti, todavía temblando, con una sonrisa traviesa de quien sabe que esto no ha terminado.", "El sol casi asoma por la ventana cuando os rendís al cansancio. $w se duerme con la mano sobre la tuya.", "Os miráis un rato largo, sin hablar. Todo lo que había que decirse ya se dijo con el cuerpo."],
+  };
+  const TONE_A = ["Te tomas tu tiempo, sin prisa, y ella lo agradece con una mirada.", "Vais despacio, mirándoos, disfrutando de cada pausa.", "Os dais todo el tiempo del mundo, como si fuera la primera y la última vez."];
+  const TONE_B = ["Le dejas la iniciativa. Ella sonríe y empieza.", "Te echas hacia atrás y la dejas llevar; se nota cuánto le gusta.", "Le entregas el control por completo, y ella lo toma con una sonrisa."];
+  const NIGHT_PLAN = [["beso", "pt", "mast"], ["pl", "mamada", "cunni"], ["dirty", "azotes", "dom", "ducha"], ["masaje", "cunni", "culo", "riesgo"], ["masaje", "ducha", "cunni", "mamada"]];
+  const routeScene = (ctx, id, n) => {
+    const R = routeOf(ctx.deps, id), it = R[n];
+    if (!it) return [];
+    const prof = ctx.api.profile(id), tot = R.length, pos = tot > 1 ? n / (tot - 1) : 1, tier = pos < 0.34 ? 0 : pos < 0.67 ? 1 : 2, last = n === tot - 1;
+    const pick = (arr, k) => arr[Math.min(k, arr.length - 1)];
+    const okStep = (k) => { const x = steps.find((y) => y.k === k); return x && !(x.tag && prof.dislikes.includes(x.tag)) ? x : null; };
+    const out = [{ show: [W] }, N(pick(OPEN[it.kind], it.j)), { voz: `ruta.open${tier}` },
+      { choice: [{ t: "Ir con calma", do: [N(TONE_A[tier]), T(W, 3, 0)] }, { t: "Dejar que ella marque el ritmo", do: [N(TONE_B[tier]), T(W, 0, 3)] }] }];
+    if (it.kind === "night") {
+      const plan = NIGHT_PLAN[Math.min(it.j, NIGHT_PLAN.length - 1)], chosen = [];
+      for (const k of plan) { const x = okStep(k); if (x && chosen.length < 2) chosen.push(x); }
+      if (last) { const f = okStep("final"); if (f) chosen.push(f); }
+      for (const x of chosen) out.push(...x.scene);
+    } else {
+      const strip = okStep("strip") && (it.kind === "special" || it.j === 0);
+      out.push({ voz: strip ? "strip.go" : "baile.go" });
+      out.push(N(it.kind === "special"
+        ? (okStep("strip") ? "Se quita lo último que lleva y baila desnuda, rozándote a propósito con cada giro." : "Baila más cerca que nunca, con la ropa puesta pero sin ninguna distancia entre vosotros.")
+        : (okStep("strip") ? "Se contonea al ritmo de la música y se va quitando la ropa pieza a pieza, sin apartar los ojos de ti." : "Baila para ti con la ropa puesta, marcando cada compás con las caderas, a su manera.")));
+    }
+    out.push({ video: `clip:${id}:${it.label}` }, N(pick(CLOSE[it.kind], it.j)));
+    if (it.kind !== "night") out.push({ voz: (it.kind === "special" || (it.j === 0 && okStep("strip"))) ? "strip.fin" : "baile.fin" });
+    out.push({ voz: `ruta.fin${tier}` }, T(W, it.kind === "night" ? 6 : 4, it.kind === "night" ? 5 : it.kind === "special" ? 6 : 4),
+      { mem: { id: `ruta_$w_${n}`, who: W, title: `${routeTitle(it)} con $w`, text: `Capítulo ${n + 1} de vuestra historia: ${routeTitle(it).toLowerCase()}.` } },
+      { nota: `📼 Recuerdo desbloqueado: ${it.label} (${n + 1}/${tot})` });
+    if (last) out.push({ nota: "💖 Has completado toda la historia de $w." }, T(W, 8, 4), { mem: { id: "ruta_$w_fin", who: W, title: "La historia completa de $w", text: "Lo vivisteis todo: cada baile, cada noche, cada secreto." } });
+    return out;
+  };
+
   return {
     backgrounds: ["club", "stage", "street", "office", "barra", "escenario", "camerinos", "despacho", "terraza", "calle"],
     speakers: { valdes: { name: "Sr. Valdés" } },
     specials: { diva: { trust: 40, lust: 30, label: "Su otro número (con la mecha)", intro: "Diva se ajusta los guantes, apaga la luz y sonríe: «Ahora juego en modo difícil, {name}.»", after: "Diva se deja caer en la silla, sin aliento: «Nivel superado. Pero tú ganaste primero.»" }, fresa: { trust: 40, lust: 30, label: "Su número especial (el que no enseña a nadie)", intro: "Fresa se muerde el labio, baja las luces y te mira fijo: «Este es el que guardo para quien se lo gana, {name}.»", after: "Fresa vuelve a ratos a la tierra, sonrojada: «No se lo digas a nadie. Pero lo hice solo para ti.»" } },
-    scenes, events, eventInfo, chapReq: req, chapters, guestChapters, guestNight, intimate, erotic, arcs, want, WANT_TITLES, WANT_GATE, placeEvents, jealousScene, trioScenes, phone, dateScenes, outings, steps, stepsOk, voz: vozOf, persOf, afin: afinOf, initiativeEvents, practice, random, salary: 40,
+    scenes, events, eventInfo, chapReq: req, chapters, guestChapters, guestNight, intimate, erotic, arcs, want, WANT_TITLES, WANT_GATE, placeEvents, jealousScene, trioScenes, phone, dateScenes, outings, steps, stepsOk, voz: vozOf, persOf, afin: afinOf, initiativeEvents, routeOf, routeHas, routeKey, routeGate, routeTitle, routeScene, practice, random, salary: 40,
     talk: {
       like: ["¡Justo de eso quería hablar! Gracias, {name}.", "Me encanta que lo recuerdes.", "Eso me alegró el día."],
       neutral: ["Mm, interesante. Sigue.", "Bueno, no es lo mío, pero escucho.", "Está bien, {name}."],
@@ -6030,6 +6212,7 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
   const deps = {
     characters: () => [...API.characters().map((c) => c.id), ...(POSE.nemia ? ["nemia"] : [])].filter((id) => !["rubi", "chicle", "arandano", "calabaza"].includes(id)), profile: (id) => id === "nemia" ? { ...API.profile("limon"), id: "nemia", name: "Nemia la Demonio" } : API.profile(id),
     displayName, hasVideo: (k, id) => (k === "extra" ? Boolean(CLIPS[id]?.length) : API.hasVideo(k, id)),
+    clips: (id) => API.clips(id).map((c) => c.label),
   };
 
   function build() {
@@ -6231,7 +6414,7 @@ if (typeof module !== "undefined") module.exports = VN_STORY;
   function note(text) { const n = $("div", { className: "vn-note", textContent: text }); root.append(n); setTimeout(() => n.remove(), 1700); }
 
   async function onVideo(e) {
-    if (/^(dance|night|special|extra):/.test(e.key)) { const gal = lsGet("vnclub:gallery") ?? {}; gal[e.key] = true; lsSet("vnclub:gallery", gal); }
+    if (/^(dance|night|special|extra|clip):/.test(e.key)) { const gal = lsGet("vnclub:gallery") ?? {}; if (e.key.startsWith("clip:")) { const [, cid, ...rest] = e.key.split(":"), lab = rest.join(":"); gal[`${/^Baile/.test(lab) ? "dance" : /^Especial/.test(lab) ? "special" : "night"}:${cid}`] = true; } gal[e.key] = true; lsSet("vnclub:gallery", gal); }
     const src = e.key.startsWith("extra:") ? (CLIPS[e.key.slice(6)] ?? [])[Math.floor(Math.random() * (CLIPS[e.key.slice(6)]?.length || 1))] ?? null : API.videoFor(e.key);
     if (src) noteClip(e.key, src);
     if (!src) { note("Esta escena aún no tiene video: súbelo en «Personajes y videos»"); return; }
